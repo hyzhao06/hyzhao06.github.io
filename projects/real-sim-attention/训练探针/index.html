@@ -5,14 +5,66 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>训练探针</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=4">
+<link rel="stylesheet" href="../style.css?v=9">
+<link rel="stylesheet" href="probe.css?v=1">
 </head>
 <body>
 <header class="top"><div>
-  <nav><a href="../一致性/">一致性</a><a href="./" aria-current="page">训练探针</a></nav>
+  <nav><a href="../一致性/" id="consistencyLink">一致性</a><a href="./" aria-current="page">训练探针</a></nav>
   <button id="theme" class="plain" type="button" aria-label="切换主题"></button>
 </div></header>
-<main class="probe"><h1>训练探针</h1><p>暂无数据</p></main>
+<main class="workspace">
+  <p id="status" role="status">正在加载场景…</p>
+  <div id="main" hidden>
+    <aside id="rail" aria-label="场景筛选与选择">
+      <div class="filters">
+        <input type="search" id="query" aria-label="搜索场景或物体" placeholder="场景编号或物体">
+        <select id="result" aria-label="按实拍定位结果筛选">
+          <option value="">全部场景</option>
+          <option value="all">实拍全部命中</option>
+          <option value="some">实拍部分命中</option>
+          <option value="none">实拍全部未中</option>
+        </select>
+      </div>
+      <div class="railSummary"><span>场景</span><span id="count" aria-live="polite"></span></div>
+      <div id="railList"></div>
+      <select id="picker" aria-label="选择场景"></select>
+    </aside>
+    <section id="work" aria-label="逐物体定位结果">
+      <div class="split toolbar">
+        <div class="row">
+          <select id="method" aria-label="定位方法">
+            <option value="cnn">CNN 探针</option>
+            <option value="linear">线性探针</option>
+            <option value="last">48 图均值峰值</option>
+            <option value="last8">384 图均值峰值</option>
+          </select>
+          <select id="source" aria-label="训练域">
+            <option value="sim">仿真训练</option>
+            <option value="real">实拍训练</option>
+          </select>
+          <select id="seed" aria-label="随机种子"><option value="">全部种子</option></select>
+        </div>
+        <div class="row key">
+          <span><i class="truth"></i>真值</span>
+          <span><i class="pred"></i>预测</span>
+          <label><i class="boundary"></i>半径<select id="radius" aria-label="命中半径">
+            <option value="40">40 px</option>
+            <option value="20">20 px</option>
+          </select></label>
+        </div>
+      </div>
+      <div id="examples"></div>
+      <div class="empty" hidden id="empty">没有匹配的场景　<button class="plain" id="reset">清除筛选</button></div>
+    </section>
+  </div>
+  <footer><span>Qwen3.5-0.8B</span><span><a href="https://dex-ycb.github.io/">DexYCB</a> · Chao et al. · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></span></footer>
+</main>
+<dialog id="detail">
+  <div class="split"><h2 id="detailTitle"></h2><button class="plain" id="close" type="button" aria-label="关闭">×</button></div>
+  <div id="detailBody"></div>
+</dialog>
 <script src="../../../assets/site.js"></script>
+<script type="module" src="probe.js?v=1"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import {cn, pairNames, serial} from '../targets.js';
 const $ = id => document.getElementById(id);
 const all = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const elem = (tag, cls, text) => {
@@ -7,15 +8,6 @@ const elem = (tag, cls, text) => {
   return e;
 };
 const blocks = [4,8,12,16,20,24];
-const cn = {
-  "banana":"香蕉","bleach bottle":"漂白剂瓶","blue coffee can":"咖啡罐","bowl":"碗",
-  "cracker box":"饼干盒","foam brick":"泡沫砖","gelatin box":"果冻盒","mug":"马克杯",
-  "pitcher":"水壶","potted meat can":"午餐肉罐头","power drill":"电钻","pudding box":"布丁盒",
-  "scissors":"剪刀","spring clamp":"弹簧夹","sugar box":"糖盒","tomato soup can":"番茄汤罐",
-  "tuna fish can":"金枪鱼罐头","wooden block":"木块","yellow mustard bottle":"芥末瓶"
-};
-const pairNames = s => s.words.map(w=>cn[w] || w);
-const serial = i => String(i+1).padStart(3,'0');
 const score = (x,d=4)=>x==null?'—':x.toFixed(d);
 const percent = x=>(x*100).toFixed(3)+'%';
 const options = (select, list)=>list.forEach(([v,k])=>select.add(new Option(k,v)));
@@ -58,6 +50,7 @@ function urlFor(scene,chosenLayer,chosenHead){
   return location.pathname+(p.size?'?'+p:'');
 }
 function updateURL(){
+  $('probeLink').href='../训练探针/'+(current?'?scene='+encodeURIComponent(current.id):'');
   history.replaceState(history.state,'',urlFor(current,layer,head));
 }
 function markSelected(){
