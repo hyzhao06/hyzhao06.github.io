@@ -313,17 +313,23 @@ function inspect(cell){
 function buildMatrix(){
   const names=pairNames(current);
   const views=[
-    ['realPhoto','实拍原图',0,0],['simPhoto','仿真原图',1,0],
-    ['maskA',names[0]+' · 目标掩码',2,1],['maskB',names[1]+' · 目标掩码',2,2],
-    ['real0',names[0]+' · 实拍注意力',0,1],['sim0',names[0]+' · 仿真注意力',1,1],
-    ['real1',names[1]+' · 实拍注意力',0,2],['sim1',names[1]+' · 仿真注意力',1,2]
+    ['simPhoto','仿真原图',1,0],['realPhoto','实拍原图',0,0],
+    ...names.flatMap((name,i)=>[
+      [i===0?'maskA':'maskB',name+' · 目标掩码',2,i+1],
+      ['sim'+i,name+' · 仿真注意力',1,i+1],
+      ['real'+i,name+' · 实拍注意力',0,i+1]
+    ])
   ];
   const frag=document.createDocumentFragment();
   for(const [id,label,d,k] of views){
     const figure=elem('figure','studyImage'),tile=elem('button','tile');
     tile.id=id;tile.type='button';
     tile.setAttribute('aria-label',label);
-    const cap=elem('figcaption','cap',label);
+    const cap=elem('figcaption','cap');
+    if(k){
+      const [object,kind]=label.split(' · ');
+      cap.append(elem('span','',object),elem('span','divider',' · '),elem('span','',kind));
+    }else cap.textContent=label;
     if(k)cap.title='Move the gripper to the '+current.words[k-1];
     if(d===2){
       tile.append(canvasMap(data.masks[k-1],1));
@@ -411,7 +417,7 @@ function gallery(){
     const a=obj.p[metric],s=obj.p[2+metric];
     const bound=Math.max(1e-10,...a.map(Math.abs),...s.map(Math.abs));
     b.setAttribute('aria-label',hc(i)+' · '+pairNames(current)[metric]);
-    b.append(elem('span','compact','H'+(i%8)),canvasMap(a,bound),canvasMap(s,bound));
+    b.append(elem('span','compact','H'+(i%8)),canvasMap(s,bound),canvasMap(a,bound));
     frag.append(b);
   }
   $('galleryGrid').replaceChildren(frag);

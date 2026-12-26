@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>一致性</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=7">
+<link rel="stylesheet" href="../style.css?v=8">
 </head>
 <body>
 <header class="top"><div>
@@ -71,14 +71,16 @@
           <label><input id="overlay" type="checkbox"> 叠加</label>
         </div>
       </div>
-      <div id="matrix" aria-label="实拍与仿真对照"></div>
-      <section class="measurements" aria-label="余弦相似度">
-        <div class="split legends">
+      <div class="sceneLayout">
+        <div id="matrix" aria-label="目标掩码、仿真和实拍对照"></div>
+        <section class="measurements" aria-label="余弦相似度">
           <h2>余弦相似度</h2>
+          <div id="comparisons"></div>
+        </section>
+        <div class="legends">
           <span>图内权重 <span class="mono">0</span><i id="weightRamp"></i><span id="maxP" class="mono"></span></span>
         </div>
-        <div id="comparisons"></div>
-      </section>
+      </div>
       <section id="allHeads" aria-label="各层注意力头">
         <div id="headTargets" role="group" aria-label="选择要查看的物体"></div>
         <div id="galleryGrid"></div>
@@ -93,6 +95,6 @@
   <div id="detailBody"></div>
 </dialog>
 <script src="../../../assets/site.js"></script>
-<script src="viewer.js?v=7" type="module"></script>
+<script src="viewer.js?v=8" type="module"></script>
 </body>
 </html>
