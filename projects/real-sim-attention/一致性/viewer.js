@@ -202,7 +202,7 @@ async function choose(s,top=false){
   markSelected();updateURL();
   $('scene').textContent='场景 '+serial(s.i);
   $('code').textContent=s.id;
-  document.title='场景 '+serial(s.i)+' · 一致性 · Real–Sim Attention';
+  document.title='场景 '+serial(s.i)+' · 一致性';
   $('content').hidden=true;
   $('status').hidden=false;$('status').textContent='正在加载场景…';
   try{
