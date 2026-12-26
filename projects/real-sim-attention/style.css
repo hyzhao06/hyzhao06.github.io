@@ -73,12 +73,10 @@ nav [aria-current]{border-color:var(--strong);color:var(--ink);font-weight:550}
 #overviewTable th[aria-sort] button{color:var(--strong)}
 #overviewTable th[aria-sort=ascending] button:after{content:' ↑';opacity:1}
 #overviewTable th[aria-sort=descending] button:after{content:' ↓';opacity:1}
-#overviewTable tr:not(#aggregate)>:nth-child(-n+4),#aggregate th{text-align:left}
+#overviewTable tr>:nth-child(-n+4){text-align:left}
 #overviewTable tbody td:nth-child(-n+2){width:1%}
 #overviewTable tbody td:nth-child(3),#overviewTable tbody td:nth-child(4){width:12%}
-#overviewTable tbody td:nth-child(n+5),#aggregate td{font:14px var(--mono);width:9.4%}
-#overviewTable #aggregate>*{padding-block:11px;font-weight:600;color:var(--ink);background:var(--paper);border-top:0;border-bottom:1.5px solid var(--sub)}
-#overviewTable #aggregate td{font-size:15px}
+#overviewTable tbody td:nth-child(n+5){font:14px var(--mono);width:9.4%}
 #overviewTable tbody tr{cursor:pointer}
 #overviewTable tbody tr:hover,#overviewTable tbody tr:focus-within{background:var(--pale)}
 #overviewTable tbody tr[aria-current=true]{background:var(--tint)}
@@ -111,21 +109,22 @@ canvas{image-rendering:pixelated}
 .legends{margin:13px 0 8px;gap:8px 15px}
 .legends>span{gap:8px}
 .legends i{width:clamp(72px,8vw,118px);height:9px}
-.measurements{margin:18px 0 24px;display:grid;grid-template-columns:40px repeat(4,minmax(0,1fr));column-gap:10px;align-items:center}
-.maskBlock{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;grid-column:1/3;align-items:center}
-#comparisons{grid-column:3/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-self:stretch;gap:clamp(14px,1.4vw,28px);padding-left:6px}
 .similarity tbody tr:nth-child(3) td{font-weight:600}
 .similarity tbody tr:last-child td{color:var(--strong)}
 .similarity thead th:not(:first-child){font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:nowrap}
+.measurements{margin:18px 0 24px;padding-left:50px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#masks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#masks .cap{margin-bottom:8px}
+#comparisons{display:grid;margin-left:10px}
+.maskOptions{justify-content:center;gap:6px;margin-top:12px}
+.maskOptions button{min-width:54px}
+.maskOptions [aria-pressed=true]{color:var(--strong);background:var(--tint);border-color:var(--strong)}
 #allHeads{border-top:1px solid var(--rule);padding-top:16px}
 .similarity{width:100%;border-collapse:collapse;text-align:right;font:14px/1.4 var(--mono);table-layout:auto}
 .similarity td,.similarity th{padding:5px 8px;border-bottom:1px solid var(--rule);font-weight:400}
 .similarity thead th{background:var(--pale);color:var(--sub)}
 .similarity th:first-child{text-align:left;white-space:nowrap;color:var(--sub)}
 .similarity thead th:first-child{font:600 14px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:var(--ink)}
-.maskPair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.maskPair .tile{display:block;cursor:default;position:relative}
-.maskPair h3{text-align:center;margin-bottom:8px;font-size:15px;font-weight:500}
 
 .downloads{display:grid;min-width:min(260px,70vw);gap:3px}
 .downloads a{display:flex;justify-content:space-between;gap:24px;border-top:1px solid var(--rule);padding:12px 0}
@@ -174,7 +173,7 @@ body:has(dialog[open]){overflow:hidden}
   .cap{font-size:13px}
   #overviewTable th,#overviewTable td{font-size:13px;padding:8px 5px}
   #overviewTable td:nth-child(2),#overviewTable th:nth-child(2){display:none}
-  #overviewTable tbody td:nth-child(n+5),#overviewTable #aggregate td{font-size:13px}
+  #overviewTable tbody td:nth-child(n+5){font-size:13px}
 }
 @media(max-width:720px){
   :root{--gap:15px;--bar:48px}
@@ -228,9 +227,6 @@ body:has(dialog[open]){overflow:hidden}
 
 
 @media(max-width:720px){
-  .maskPair{grid-template-columns:1fr;gap:10px}
-  .maskPair .tile{max-height:32vh;max-width:42.66vh;margin:auto}
-  .maskPair h3{margin-bottom:4px}
 }
 
 @media(max-width:720px){
@@ -242,10 +238,10 @@ body:has(dialog[open]){overflow:hidden}
   #overviewTable tr{display:grid;grid-template-columns:repeat(6,1fr);align-items:center}
   #overviewTable td:nth-child(2){display:block}
   #overviewTable thead tr:first-child th:nth-child(-n+4){display:none}
-  #overviewTable th,#overviewTable #aggregate td{padding:9px 1px;text-align:center}
+  #overviewTable th{padding:9px 1px;text-align:center}
   #overviewTable th{font-size:11px}
   #overviewTable th button:after{font-size:10px}
-  #overviewTable tbody td:nth-child(n),#overviewTable #aggregate td{width:100%;font-size:13px}
+  #overviewTable tbody td:nth-child(n){width:100%;font-size:13px}
   #overviewTable tbody tr{grid-template-columns:repeat(12,1fr);border-bottom:1px solid var(--rule);padding:9px 0;row-gap:6px}
   #overviewTable tbody td{grid-column:span 2;padding:1px 0;border:none;text-align:center}
   #overviewTable tbody td:first-child{grid-column:span 2}
@@ -253,33 +249,26 @@ body:has(dialog[open]){overflow:hidden}
   #list .idx{font-size:13px}
   #list .name span{display:none}
   #list .name{grid-column:span 3;padding-left:4px}
-  #overviewTable #aggregate td{background:var(--tint)}
-  #overviewTable #aggregate th#aggregateLabel{display:block;grid-column:1/-1;text-align:center;padding:4px;background:var(--tint);border-bottom:none;font-size:11px}
-  #overviewTable #aggregate td{padding-block:3px 5px}
   #overviewTable thead{background:var(--paper)}
   #overviewTable th button{min-height:0;font-size:inherit}
-  #layers,#files{font-size:13px;padding-inline:8px}
+  #files{font-size:13px;padding-inline:8px}
 }
 @media(max-width:385px){
   #overviewTable th{font-size:10px}
   #overviewTable th button:after{font-size:9px}
   #list .shots{min-width:84px}
   #list .shots img{width:40px;height:30px}
-  #overviewTable tbody td:nth-child(n),#overviewTable #aggregate td{font-size:12px}
+  #overviewTable tbody td:nth-child(n){font-size:12px}
 }
 
 
 @media(min-width:721px) and (max-width:1250px){
   .similarity th,.similarity td,.similarity thead th:first-child{font-size:12px;padding:4px}
   #overviewTable th,#overviewTable td{padding-inline:5px;font-size:13px}
-  #overviewTable tbody td:nth-child(n+5),#overviewTable #aggregate td{font-size:13px}
+  #overviewTable tbody td:nth-child(n+5){font-size:13px}
   #overviewTable tbody td:nth-child(3),#overviewTable tbody td:nth-child(4){width:11%}
 }
-@media(max-width:1140px){
-  .measurements{grid-template-columns:170px minmax(0,1fr);gap:14px}
-  .maskBlock{grid-column:1;display:flex;flex-direction:column;gap:5px;font-size:13px}
-  #comparisons{grid-column:2;padding:0;gap:10px}
-}
+
 @media(max-width:1060px){
   #overviewTable tbody td:nth-child(2),#overviewTable thead tr:first-child th:nth-child(2){display:none}
 }
@@ -287,24 +276,22 @@ body:has(dialog[open]){overflow:hidden}
   .workspace{padding-inline:16px}
 }
 @media(max-width:930px){
-  .measurements{grid-template-columns:minmax(140px,1fr) 2fr;gap:18px}
-  #comparisons{grid-template-columns:1fr}
   .similarity th,.similarity td{padding:4px 6px}
   #list .name span{display:none}
   #overviewTable th button:after{font-size:10px}
 }
 @media(max-width:800px){
   #overviewTable th,#overviewTable td{font-size:11px;padding-inline:3px}
-  #overviewTable tbody td:nth-child(n+5),#overviewTable #aggregate td{font-size:12px}
+  #overviewTable tbody td:nth-child(n+5){font-size:12px}
 }
 @media(max-width:720px){
   #overviewTable tbody td:nth-child(2){display:block}
-  #overviewTable tr:not(#aggregate)>:nth-child(-n+4){text-align:center}
+  #overviewTable tr>:nth-child(-n+4){text-align:center}
   #overviewTable th button:after{display:none}
   #overviewTable th[aria-sort] button{text-decoration:underline;text-underline-offset:4px}
   #overviewTable tbody td:nth-child(n){padding-inline:0}
   #list .shots{justify-content:center}
-  #overviewTable tbody td:nth-child(n+5),#overviewTable #aggregate td{font-size:clamp(10px,2.9vw,13px)}
+  #overviewTable tbody td:nth-child(n+5){font-size:clamp(10px,2.9vw,13px)}
   #overviewTable th{font-size:clamp(9px,2.55vw,12px);padding:7px 0}
   .toolbar{gap:8px}
   .toolbar .row{gap:8px}
@@ -316,9 +303,6 @@ body:has(dialog[open]){overflow:hidden}
   #allHeads{padding-top:10px}
 }
 @media(max-width:640px){
-  .measurements{display:block}
-  .maskBlock{width:clamp(160px,48%,240px);margin:0 auto 14px}
-  #comparisons{gap:14px}
   .similarity th,.similarity td,.similarity thead th:first-child{font-size:13px;padding:5px 6px}
 }
 @media(max-width:380px){
@@ -326,4 +310,15 @@ body:has(dialog[open]){overflow:hidden}
   .similarity th,.similarity td,.similarity thead th:first-child{font-size:11px;padding:4px}
   #list .shots{min-width:72px}
   #list .shots img{width:36px;height:27px}
+}
+
+@media(max-width:970px){
+  .measurements{padding-left:0}
+  #comparisons{margin-left:2px}
+  #masks{align-items:center}
+}
+@media(max-width:740px){
+  .measurements{grid-template-columns:minmax(0,1fr);gap:16px}
+  #masks{align-items:end}
+  #comparisons{margin:0}
 }

@@ -35,7 +35,6 @@ const atPoint=([x,y])=>Math.floor((x+.5)/40)+16*Math.floor((y+.5)/40);
 const panel=(l,h)=>l<0?48:h<0?49+l:l*8+h;
 const panelIndex=()=>panel(layer,head);
 const listIndex=()=>panel(+$('listLayer').value,+$('listHead').value);
-const meanFor=ix=>formula.map((_,j)=>matches.length?matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length:null);
 const opts=formula.map((label,j)=>[j,label]);
 options($('rangeMetric'),opts);
 options($('listLayer'),blocks.map((b,i)=>[i,'第 '+b+' 层']));
@@ -117,11 +116,6 @@ function filter(){
   }
   $('count').textContent=matches.length+' / '+catalog.length;
   $('toggle').classList.toggle('active',!!(f.batch||f.cam||f.sub||f.object||f.min||f.max));
-  $('layers').disabled=!matches.length;
-  $('aggregate').hidden=!matches.length;
-  $('aggregateLabel').textContent=matches.length+' 景均值';
-  const means=meanFor(ix);
-  all('td',$('aggregate')).forEach((td,j)=>{td.textContent=score(means[j]);td.setAttribute('aria-label',matches.length+' 景均值 '+td.textContent)});
   $('listStatus').textContent='没有匹配的场景';
   $('listStatus').hidden=!!matches.length;
 }
@@ -278,7 +272,7 @@ async function choose(s,top=false){
     data=unpack(file,images,s);
     currentCell=atPoint(s.xy[0]);
     $('content').hidden=false;$('status').hidden=true;
-    buildMatrix();render();gallery();
+    buildMatrix();buildMasks();render();gallery();
   }catch(e){
     if(generation!==version||e.name==='AbortError')return;
     console.error(e);
@@ -362,11 +356,20 @@ function buildMatrix(){
   matrix.append(...cells);matrix.classList.remove('tracking');
   const stop=()=>{matrix.classList.remove('tracking');$('masks').classList.remove('tracking')};
   matrix.onpointerleave=$('masks').onpointerleave=stop;
-  $('masks').onpointermove=e=>{
-    if(!data||e.pointerType==='touch')return;
-    matrix.classList.add('tracking');$('masks').classList.add('tracking');
-    inspect(pixel(e,$('masks')));
-  };
+}
+function buildMasks(){
+  $('masks').classList.remove('tracking');
+  data.masks.forEach((values,j)=>{
+    const key=titles[j],tile=$('mask'+key);
+    $('cap'+key).textContent='Mask '+key+' · '+current.words[j];
+    tile.replaceChildren(canvasMap(values,1,false));
+    tile.onpointermove=e=>{
+      if(!data||e.pointerType==='touch')return;
+      matrix.classList.add('tracking');$('masks').classList.add('tracking');
+      inspect(pixel(e,tile));
+    };
+    tile.onclick=()=>openMask(j);
+  });
 }
 function drawFrame(tile,d,k){
   tile.replaceChildren();
@@ -422,10 +425,6 @@ function makeTable(headers){
 function gallery(){
   if(!data)return;
   const metric=displayMap;
-  const mask=$('masks');
-  mask.title='Mask '+titles[metric];
-  mask.replaceChildren(canvasMap(metric===2?data.maskDelta:data.masks[metric],1,metric===2));
-  mask.classList.remove('tracking');
   all('[data-map]',matrix).forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.map===metric)));
   const frag=document.createDocumentFragment();
   frag.append(elem('div','col',''));
@@ -458,7 +457,9 @@ dialog.addEventListener('click',e=>{
   const r=dialog.getBoundingClientRect();
   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 });
-dialog.addEventListener('close',()=>{detail.replaceChildren();matrix.classList.remove('tracking')});
+dialog.addEventListener('close',()=>{
+  detail.replaceChildren();matrix.classList.remove('tracking');$('masks').classList.remove('tracking');
+});
 function openImage(d,k){
   const label=domains[d]+' · '+['输入图',...current.words,'A − B'][k];
   showDetails(label+(k?'　'+modeName():''),false);
@@ -520,9 +521,10 @@ $('export').onclick=()=>{
   const a=elem('a');a.href=file;a.download=current.id+'.csv';a.click();
   setTimeout(()=>URL.revokeObjectURL(file),15000);
 };
-function comparison(label,values,ids){
+function showMeasurements(ix){
+  const values=current.scores[ix];
   const table=elem('table','similarity'),header=table.createTHead().insertRow();
-  for(const name of [label,...formula.slice(0,3)])header.append(elem('th','',name));
+  for(const name of ['本场景',...formula.slice(0,3)])header.append(elem('th','',name));
   const body=table.createTBody();
   const keys=[['A',[6,8,10]],['B',[7,9,11]],['均值',[0,1,2]],['A − B',[3,4,5]]];
   const fields=['sSame','sReal','sSim','sDelta','sDeltaReal','sDeltaSim'];
@@ -531,52 +533,36 @@ function comparison(label,values,ids){
     for(const ix of columns){
       const cell=row.insertCell();
       cell.textContent=score(values[ix]);
-      if(ids&&ix<6)cell.id=fields[ix];
+      if(ix<6)cell.id=fields[ix];
     }
   }
-  return table;
+  $('comparisons').replaceChildren(table);
 }
-function showMeasurements(ix){
-  const values=current.scores[ix];
-  const means=values.map((_,j)=>matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length);
-  $('comparisons').replaceChildren(comparison('本场景',values,true),comparison(matches.length+' 景均值',means,false));
-}
-$('layers').onclick=()=>{
-  showDetails('分层均值 · '+matches.length+' 景',true);
-  const t=makeTable(['层',...formula]);
-  for(const i of [48,49,50,51,52,53,54]){
-    const row=t.tBodies[0].insertRow();
-    const b=elem('button','plain',i===48?'全部':'L'+blocks[i-49]);
-    b.onclick=()=>{
-      $('listLayer').value=i===48?-1:i-49;$('listHead').value=-1;
-      dialog.close();overview();
-    };
-    row.insertCell().append(b);
-    for(const v of meanFor(i))row.insertCell().textContent=score(v);
-    if(i===listIndex())row.classList.add('active');
-  }
-  const scroll=elem('div','scroll');scroll.append(t);detail.append(scroll);
-};
 $('files').onclick=()=>{
   showDetails('下载 CSV',false);
   const box=elem('div','downloads');
-  for(const [label,file] of [['240 个场景','scenes'],['分层与逐头均值','summary'],['全部场景逐层逐头','scores']]){
+  for(const [label,file] of [['240 个场景','scenes'],['全部场景逐层逐头','scores']]){
     const link=elem('a','',label);
     link.append(elem('span','',file+'.csv'));
     link.href=file+'.csv?v=4';link.download=file+'.csv';box.append(link);
   }
   detail.append(box);
 };
-$('masks').onclick=()=>{
-  showDetails('Mask',true);
-  const pair=elem('div','maskPair');
-  data.masks.forEach((mask,j)=>{
-    const panel=elem('div'),tile=elem('div','tile');
-    tile.append(canvasMap(mask,1,false));
-    panel.append(elem('h3','',titles[j]+' · '+current.words[j]),tile);pair.append(panel);
+function openMask(index){
+  showDetails('Mask',false);
+  const frame=elem('div','large'),switcher=elem('div','row maskOptions');
+  const options=[...data.masks,data.maskDelta];
+  function change(i){
+    frame.replaceChildren(canvasMap(options[i],1,i===2));
+    $('detailTitle').textContent=i===2?'Mask A − B':'Mask '+titles[i]+' · '+current.words[i];
+    all('button',switcher).forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
+  }
+  titles.forEach((name,k)=>{
+    const button=elem('button','',name);
+    button.onclick=()=>change(k);switcher.append(button);
   });
-  detail.append(pair);
-};
+  detail.append(frame,switcher);change(index);
+}
 function fromURL(){
   if(dialog.open)dialog.close();
   const params=new URLSearchParams(location.search);

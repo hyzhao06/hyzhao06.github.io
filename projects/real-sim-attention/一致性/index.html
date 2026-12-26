@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>一致性</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=4">
+<link rel="stylesheet" href="../style.css?v=5">
 </head>
 <body>
 <header class="top"><div>
@@ -16,7 +16,7 @@
   <section id="overview">
     <div class="split heading">
       <div class="row"><h1>场景</h1><span id="count" class="mono"></span></div>
-      <div class="row"><button id="layers">分层均值</button><button id="files">下载 CSV</button></div>
+      <div class="row"><button id="files">下载 CSV</button></div>
     </div>
     <div class="split tools">
       <div class="row">
@@ -46,7 +46,6 @@
           <th><button data-sort="2">Sim–Mask</button></th><th><button data-sort="3" title="Real 与 Sim 差图">ΔR–ΔS</button></th>
           <th><button data-sort="4" title="Real 与 Mask 差图">ΔR–ΔM</button></th>
           <th><button data-sort="5" title="Sim 与 Mask 差图">ΔS–ΔM</button></th></tr>
-        <tr id="aggregate"><th colspan="4" id="aggregateLabel"></th><td></td><td></td><td></td><td></td><td></td><td></td></tr>
       </thead>
       <tbody id="list"></tbody>
     </table>
@@ -82,8 +81,9 @@
         <span>差图 <span class="mono" id="neg"></span><i id="diffRamp"></i><span id="pos" class="mono"></span></span>
       </div>
       <section class="measurements" aria-label="掩码与余弦相似度">
-        <div class="maskBlock"><div class="domain">Mask</div>
-          <button class="tile" id="masks" aria-label="查看两个目标的掩码" title="Mask A − B"></button>
+        <div id="masks" aria-label="目标掩码">
+          <div><div class="cap" id="capA"></div><button class="tile" id="maskA" aria-labelledby="capA"></button></div>
+          <div><div class="cap" id="capB"></div><button class="tile" id="maskB" aria-labelledby="capB"></button></div>
         </div>
         <div id="comparisons"></div>
       </section>
@@ -100,6 +100,6 @@
   <div id="detailBody"></div>
 </dialog>
 <script src="../../../assets/site.js"></script>
-<script src="viewer.js?v=4" type="module"></script>
+<script src="viewer.js?v=5" type="module"></script>
 </body>
 </html>
