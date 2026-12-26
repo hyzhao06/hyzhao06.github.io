@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>一致性</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=5">
+<link rel="stylesheet" href="../style.css?v=6">
 </head>
 <body>
 <header class="top"><div>
@@ -36,16 +36,15 @@
       <select id="cam" aria-label="机位"><option value="">全部机位</option><option value="2">机位 2</option><option value="3">机位 3</option><option value="6">机位 6</option><option value="7">机位 7</option></select>
       <select id="object" aria-label="筛选目标"><option value="">全部物体</option></select>
       <select id="rangeMetric" aria-label="筛选指标"></select>
-      <input type="number" id="min" min="-1" max="1" step="any" placeholder="最小值" aria-label="最小值">
-      <input type="number" id="max" min="-1" max="1" step="any" placeholder="最大值" aria-label="最大值">
+      <input type="number" id="min" min="0" max="1" step="any" placeholder="最小值" aria-label="最小值">
+      <input type="number" id="max" min="0" max="1" step="any" placeholder="最大值" aria-label="最大值">
     </form>
     <table id="overviewTable" aria-label="场景余弦相似度">
+      <caption>两物体平均余弦相似度</caption>
       <thead>
-        <tr><th><button data-sort="n">编号</button></th><th>实拍 / 仿真</th><th>目标 A</th><th>目标 B</th>
-          <th><button data-sort="0">Real–Sim</button></th><th><button data-sort="1">Real–Mask</button></th>
-          <th><button data-sort="2">Sim–Mask</button></th><th><button data-sort="3" title="Real 与 Sim 差图">ΔR–ΔS</button></th>
-          <th><button data-sort="4" title="Real 与 Mask 差图">ΔR–ΔM</button></th>
-          <th><button data-sort="5" title="Sim 与 Mask 差图">ΔS–ΔM</button></th></tr>
+        <tr><th><button data-sort="n">编号</button></th><th>实拍 / 仿真</th><th colspan="2">目标物体</th>
+          <th><button data-sort="0">实拍–仿真</button></th><th><button data-sort="1">实拍–掩码</button></th>
+          <th><button data-sort="2">仿真–掩码</button></th></tr>
       </thead>
       <tbody id="list"></tbody>
     </table>
@@ -53,7 +52,7 @@
   </section>
   <section id="main" hidden>
     <aside id="rail" aria-label="场景导航">
-      <div class="railTitle">场景 <span>目标 A / B</span></div>
+      <div class="railTitle">场景 <span>目标物体</span></div>
       <div id="railList"></div>
     </aside>
     <div id="work">
@@ -76,18 +75,15 @@
         </div>
       </div>
       <div id="matrix" aria-label="实拍与仿真对照"></div>
-      <div class="split legends">
-        <span>图内权重 <span class="mono">0</span><i id="weightRamp"></i><span id="maxP" class="mono"></span></span>
-        <span>差图 <span class="mono" id="neg"></span><i id="diffRamp"></i><span id="pos" class="mono"></span></span>
-      </div>
-      <section class="measurements" aria-label="掩码与余弦相似度">
-        <div id="masks" aria-label="目标掩码">
-          <div><div class="cap" id="capA"></div><button class="tile" id="maskA" aria-labelledby="capA"></button></div>
-          <div><div class="cap" id="capB"></div><button class="tile" id="maskB" aria-labelledby="capB"></button></div>
+      <section class="measurements" aria-label="余弦相似度">
+        <div class="split legends">
+          <h2>余弦相似度</h2>
+          <span>图内权重 <span class="mono">0</span><i id="weightRamp"></i><span id="maxP" class="mono"></span></span>
         </div>
         <div id="comparisons"></div>
       </section>
       <section id="allHeads" aria-label="各层注意力头">
+        <div id="headTargets" role="group" aria-label="选择要查看的物体"></div>
         <div id="galleryGrid"></div>
       </section>
     </div>
@@ -100,6 +96,6 @@
   <div id="detailBody"></div>
 </dialog>
 <script src="../../../assets/site.js"></script>
-<script src="viewer.js?v=5" type="module"></script>
+<script src="viewer.js?v=6" type="module"></script>
 </body>
 </html>

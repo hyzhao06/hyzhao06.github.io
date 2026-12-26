@@ -23,10 +23,9 @@ let catalog=[], matches=[], current, data=null, selection, pending, version=0, c
 let layer=-1, head=-1;
 const list=$('list'), matrix=$('matrix'), dialog=$('detail'), detail=$('detailBody');
 const domains=['实拍','仿真'];
-const formula=['Real–Sim','Real–Mask','Sim–Mask','ΔR–ΔS','ΔR–ΔM','ΔS–ΔM'];
-let displayMap=2;
-const titles=['A','B','A − B'];
-const mapping = ['实拍 A','实拍 B','仿真 A','仿真 B'];
+const formula=['实拍–仿真','实拍–掩码','仿真–掩码'];
+let displayMap=0;
+const mapping = ['实拍','实拍','仿真','仿真'];
 const hc = i=>'L'+blocks[Math.floor(i/8)]+' · H'+(i%8);
 const modeName = ()=>layer<0?'48 头平均':head<0?'L'+blocks[layer]+' 层内平均':hc(layer*8+head);
 const fields=['query','batch','sub','cam','object','min','max','rangeMetric','sort'];
@@ -52,7 +51,7 @@ function urlFor(scene,chosenLayer,chosenHead){
   if(chosenHead>=0 && chosenLayer>=0)p.set('head',chosenHead);
   if(scene&&listIndex()!==panel(chosenLayer,chosenHead))p.set('base',listIndex());
   if($('overlay').checked)p.set('overlay','1');
-  if(displayMap!==2)p.set('view',displayMap);
+  if(displayMap!==0)p.set('view',displayMap);
   for(const field of fields){
     const value=$(field).value;
     if(value && !(field==='rangeMetric'&&value==='0'))p.set(field,value);
@@ -140,7 +139,7 @@ function overview(focusId){
     pairNames(s).forEach((name,i)=>{
       const cell=elem('td','name',name);cell.append(elem('span','',s.words[i]));row.append(cell);
     });
-    for(const v of s.scores[ix].slice(0,6))row.append(elem('td','',score(v)));
+    for(const v of s.scores[ix].slice(0,3))row.append(elem('td','',score(v)));
     row.onclick=e=>{
       if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
       e.preventDefault();
@@ -202,12 +201,12 @@ function cosine(a,b){
   return x*y>1e-28?Math.min(1,Math.max(-1,dot/Math.sqrt(x*y))):null;
 }
 function metrics(p,masks){
-  const views=[p[0],p[1],p[0].map((a,i)=>a-p[1][i]),p[2],p[3],p[2].map((a,i)=>a-p[3][i])];
-  const byTarget=[0,1,2].map(i=>cosine(views[i],views[i+3]));
-  const pairs=[byTarget.slice(0,2),...[0,2].map(d=>masks.map((m,j)=>cosine(p[d+j],m)))];
-  const dm=masks[0].map((v,j)=>v-masks[1][j]);
-  const scores=[...pairs.map(a=>(a[0]+a[1])/2),byTarget[2],cosine(views[2],dm),cosine(views[5],dm)];
-  return {views,byTarget,pairs,scores};
+  const pairs=[
+    [cosine(p[0],p[2]),cosine(p[1],p[3])],
+    masks.map((m,j)=>cosine(p[j],m)),
+    masks.map((m,j)=>cosine(p[2+j],m))
+  ];
+  return {pairs,scores:pairs.map(([a,b])=>(a+b)/2)};
 }
 function unpack(bytes,images,s){
   if(bytes.byteLength!==77568)throw Error('数据文件不完整');
@@ -242,12 +241,11 @@ function unpack(bytes,images,s){
     if(z.scores.some((q,j)=>q==null||Math.abs(q-s.scores[i][j])>1e-8))
       throw Error('场景与指标不符');
     const expected=s.scores[i];
-    if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+6])>1e-8))throw Error('目标数据不符');
-    z.scores=expected.slice(0,6);
+    if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+3])>1e-8))throw Error('目标数据不符');
+    z.scores=expected.slice(0,3);
     parts.push({...z,p,cached,u,mass});
   }
-  const maskDelta=masks[0].map((v,j)=>v-masks[1][j]);
-  return {parts,images,masks,maskDelta};
+  return {parts,images,masks};
 }
 async function choose(s,top=false){
   $('overview').hidden=true;$('main').hidden=false;
@@ -272,7 +270,7 @@ async function choose(s,top=false){
     data=unpack(file,images,s);
     currentCell=atPoint(s.xy[0]);
     $('content').hidden=false;$('status').hidden=true;
-    buildMatrix();buildMasks();render();gallery();
+    buildMatrix();render();gallery();
   }catch(e){
     if(generation!==version||e.name==='AbortError')return;
     console.error(e);
@@ -283,25 +281,23 @@ async function choose(s,top=false){
 }
 
 const scale=[[13,32,55],[27,67,101],[28,118,141],[54,168,158],[149,209,155],[254,225,114]];
-const diverge=[[182,62,29],[232,143,96],[249,214,186],[244,245,242],[163,211,211],[53,148,154],[0,82,103]];
 function palette(colors){
   return Array.from({length:513},(_,i)=>{
     const u=(colors.length-1)*i/512,lo=Math.min(colors.length-2,Math.floor(u));
     return colors[lo].map((x,j)=>Math.round(x+(u-lo)*(colors[lo+1][j]-x)));
   });
 }
-const regular=palette(scale),signed=palette(diverge);
+const regular=palette(scale);
 function gradient(colors){return 'linear-gradient(to right,'+colors.map(c=>'rgb('+c.join(',')+')').join(',')+')'}
 $('weightRamp').style.background=gradient(scale);
-$('diffRamp').style.background=gradient(diverge);
-function canvasMap(values,limit,diff,overlay=false){
+function canvasMap(values,limit,overlay=false){
   const cv=elem('canvas');
   cv.width=16;cv.height=12;
   const ctx=cv.getContext('2d');
   const img=ctx.createImageData(16,12);
   for(let i=0;i<192;i++){
-    const v=Math.max(-1,Math.min(1,values[i]/limit));
-    const c=diff?signed[Math.round(256+256*v)]:regular[Math.round(512*v)];
+    const v=Math.max(0,Math.min(1,values[i]/limit));
+    const c=regular[Math.round(512*v)];
     img.data.set(c,4*i);
     img.data[i*4+3]=overlay?Math.round(215*Math.pow(Math.abs(v),.48)):255;
   }
@@ -320,62 +316,52 @@ function pixel(event,el){
 function inspect(cell){
   currentCell=cell;
   spots(matrix,cell);
-  spots($('masks'),cell);
 }
 function buildMatrix(){
-  matrix.replaceChildren();
-  // DOM follows reading order. On narrow screens domains become columns.
-  const captions=['输入图', 'A · '+current.words[0], 'B · '+current.words[1], 'A − B'];
-  const cells=[elem('div','corner')];
-  captions.forEach((caption,k)=>{
-    const cap=elem(k?'button':'div','cap'+(k===0?' input':''),caption);
-    if(k){
-      cap.dataset.map=k-1;
-      cap.setAttribute('aria-pressed',String(displayMap===k-1));
-      cap.onclick=()=>{displayMap=k-1;gallery()};
-    }
-    if(k===1||k===2)cap.title='Move the gripper to the '+current.words[k-1];
-    cap.style.setProperty('--r',String(k===0?1:2*k+1));
-    cells.push(cap);
-  });
-  for(let d=0;d<2;d++){
-    cells.push(elem('div','domain '+(d?'sim':'real'),domains[d]));
-    for(let k=0;k<4;k++){
-      const tile=elem('button','tile');tile.type='button';
+  const names=pairNames(current);
+  const views=[
+    ['realPhoto','实拍原图',0,0],['simPhoto','仿真原图',1,0],
+    ['maskA',names[0]+' · 目标掩码',2,1],['maskB',names[1]+' · 目标掩码',2,2],
+    ['real0',names[0]+' · 实拍注意力',0,1],['sim0',names[0]+' · 仿真注意力',1,1],
+    ['real1',names[1]+' · 实拍注意力',0,2],['sim1',names[1]+' · 仿真注意力',1,2]
+  ];
+  const frag=document.createDocumentFragment();
+  for(const [id,label,d,k] of views){
+    const figure=elem('figure','studyImage'),tile=elem('button','tile');
+    tile.id=id;tile.type='button';
+    tile.setAttribute('aria-label',label);
+    const cap=elem('figcaption','cap',label);
+    if(k)cap.title='Move the gripper to the '+current.words[k-1];
+    if(d===2){
+      tile.append(canvasMap(data.masks[k-1],1));
+      tile.onclick=()=>openMask(k-1);
+    }else{
       tile.dataset.dom=d;tile.dataset.col=k;
-      tile.style.setProperty('--r',String(2*k+2));tile.style.setProperty('--c',String(d+1));
-      tile.setAttribute('aria-label','放大'+domains[d]+' '+captions[k]);
-      tile.addEventListener('pointermove',e=>{
-        if(e.pointerType==='touch'||!data)return;
-        matrix.classList.add('tracking');$('masks').classList.add('tracking');inspect(pixel(e,tile));
-      });
-      tile.onclick=e=>{if(e.detail>0)inspect(pixel(e,tile));openImage(d,k)};
-      cells.push(tile);
+      tile.onclick=()=>openImage(d,k);
     }
-  }
-  matrix.append(...cells);matrix.classList.remove('tracking');
-  const stop=()=>{matrix.classList.remove('tracking');$('masks').classList.remove('tracking')};
-  matrix.onpointerleave=$('masks').onpointerleave=stop;
-}
-function buildMasks(){
-  $('masks').classList.remove('tracking');
-  data.masks.forEach((values,j)=>{
-    const key=titles[j],tile=$('mask'+key);
-    $('cap'+key).textContent='Mask '+key+' · '+current.words[j];
-    tile.replaceChildren(canvasMap(values,1,false));
     tile.onpointermove=e=>{
-      if(!data||e.pointerType==='touch')return;
-      matrix.classList.add('tracking');$('masks').classList.add('tracking');
-      inspect(pixel(e,tile));
+      if(e.pointerType==='touch'||!data)return;
+      matrix.classList.add('tracking');inspect(pixel(e,tile));
     };
-    tile.onclick=()=>openMask(j);
+    tile.onpointerleave=()=>matrix.classList.remove('tracking');
+    figure.append(tile,cap);frag.append(figure);
+  }
+  matrix.replaceChildren(frag);
+  matrix.classList.remove('tracking');
+  const controls=$('headTargets');
+  controls.replaceChildren();
+  names.forEach((name,i)=>{
+    const b=elem('button','',name);
+    b.dataset.map=i;
+    b.onclick=()=>{displayMap=i;gallery()};
+    controls.append(b);
   });
 }
 function drawFrame(tile,d,k){
   tile.replaceChildren();
   const mix=$('overlay').checked;
   if(k===0||mix)tile.append(data.images[d].cloneNode());
-  if(k>0)tile.append(canvasMap(selection.views[d*3+k-1],k===3?selection.diffMax:selection.ampMax,k===3,mix));
+  if(k>0)tile.append(canvasMap(selection.p[d*2+k-1],selection.ampMax,mix));
 }
 function render(){
   if(!data)return;
@@ -383,12 +369,10 @@ function render(){
   selection=data.parts[ix];
   const z=selection;
   z.ampMax=Math.max(...z.p.map(a=>Math.max(...a)));
-  z.diffMax=Math.max(1e-9,...[2,5].map(i=>Math.max(...z.views[i].map(Math.abs))));
   $('layer').value=layer;$('head').value=head;
   $('head').hidden=$('toMean').hidden=layer<0;
   $('maxP').textContent=percent(z.ampMax);
-  $('neg').textContent='B −'+percent(z.diffMax);$('pos').textContent='+'+percent(z.diffMax)+' A';
-  for(const tile of all('.tile',matrix))drawFrame(tile,+tile.dataset.dom,+tile.dataset.col);
+  for(const tile of all('[data-dom]',matrix))drawFrame(tile,+tile.dataset.dom,+tile.dataset.col);
   inspect(currentCell);
   showMeasurements(ix);
   all('[data-pick]').forEach(e=>{
@@ -425,7 +409,7 @@ function makeTable(headers){
 function gallery(){
   if(!data)return;
   const metric=displayMap;
-  all('[data-map]',matrix).forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.map===metric)));
+  all('[data-map]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.map===metric)));
   const frag=document.createDocumentFragment();
   frag.append(elem('div','col',''));
   for(let j=0;j<8;j++)frag.append(elem('div','col','H'+j));
@@ -436,10 +420,10 @@ function gallery(){
       frag.append(layerPick);
     }
     const obj=data.parts[i],b=pickButton(i,'','headcell');
-    const a=obj.views[metric],s=obj.views[3+metric];
+    const a=obj.p[metric],s=obj.p[2+metric];
     const bound=Math.max(1e-10,...a.map(Math.abs),...s.map(Math.abs));
-    b.setAttribute('aria-label',hc(i)+' · '+titles[metric]);
-    b.append(elem('span','compact','H'+(i%8)),canvasMap(a,bound,metric===2),canvasMap(s,bound,metric===2));
+    b.setAttribute('aria-label',hc(i)+' · '+pairNames(current)[metric]);
+    b.append(elem('span','compact','H'+(i%8)),canvasMap(a,bound),canvasMap(s,bound));
     frag.append(b);
   }
   $('galleryGrid').replaceChildren(frag);
@@ -458,10 +442,10 @@ dialog.addEventListener('click',e=>{
   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 });
 dialog.addEventListener('close',()=>{
-  detail.replaceChildren();matrix.classList.remove('tracking');$('masks').classList.remove('tracking');
+  detail.replaceChildren();matrix.classList.remove('tracking');
 });
 function openImage(d,k){
-  const label=domains[d]+' · '+['输入图',...current.words,'A − B'][k];
+  const label=k?pairNames(current)[k-1]+' · '+domains[d]+'注意力':domains[d]+'原图';
   showDetails(label+(k?'　'+modeName():''),false);
   const frame=elem('div','large'),read=elem('div','reading');
   detail.append(frame,read);
@@ -479,7 +463,7 @@ function openValues(){
   src.setAttribute('aria-label','选择层和头');choice.setAttribute('aria-label','图像与指令');kind.setAttribute('aria-label','权重类型');
   options(src,[[48,'48 头平均'],...blocks.flatMap((b,i)=>[[49+i,'L'+b+' · 层内平均'],...Array.from({length:8},(_,h)=>[i*8+h,hc(i*8+h)])])]);
   src.value=panelIndex();
-  options(choice,mapping.map((z,i)=>[i,z+' · '+current.words[i%2]]));
+  options(choice,mapping.map((z,i)=>[i,z+' · '+pairNames(current)[i%2]]));
   options(kind,[['cached','图内权重 P'],['u','全行权重 U（近似）'],['mask','掩码覆盖率']]);
   const info=elem('div','valueInfo'), box=elem('div','scroll');
   bar.append(src,choice,kind);detail.append(bar,info,box);
@@ -508,13 +492,13 @@ function openValues(){
 $('values').onclick=openValues;
 $('export').onclick=()=>{
   if(!data)return;
-  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,delta_real_sim,delta_real_mask,delta_sim_mask,cell,row,col,p,u_approx,mask,mask_delta'];
+  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,cell,row,col,p,u_approx,mask'];
   for(let i=0;i<55;i++){
     const obj=data.parts[i];
     const layerLabel=i===48?'all':i>=49?blocks[i-49]:blocks[Math.floor(i/8)];
     for(let q=0;q<4;q++){
       const base=[current.id,layerLabel,i<48?i%8:'mean',q<2?'real':'sim',current.words[q%2],obj.mass[q],...obj.pairs.map(a=>a[q%2]),...obj.scores].join(',');
-      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j],data.maskDelta[j]].join(','));
+      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j]].join(','));
     }
   }
   const file=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv;charset=utf-8;'}));
@@ -522,20 +506,47 @@ $('export').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(file),15000);
 };
 function showMeasurements(ix){
-  const values=current.scores[ix];
+  const values=current.scores[ix],names=pairNames(current);
   const table=elem('table','similarity'),header=table.createTHead().insertRow();
-  for(const name of ['本场景',...formula.slice(0,3)])header.append(elem('th','',name));
+  const labels=['实拍注意力','仿真注意力','目标掩码'];
+  const links=[[0,1],[0,2],[1,2]];
+  const title=elem('th','','目标物体');title.scope='col';header.append(title);
+  for(const [a,b] of links){
+    const th=elem('th','');
+    th.append(elem('span','',labels[a]),elem('span','join',' ↔ '),elem('span','',labels[b]));
+    th.scope='col';header.append(th);
+  }
   const body=table.createTBody();
-  const keys=[['A',[6,8,10]],['B',[7,9,11]],['均值',[0,1,2]],['A − B',[3,4,5]]];
-  const fields=['sSame','sReal','sSim','sDelta','sDeltaReal','sDeltaSim'];
-  for(const [name,columns] of keys){
-    const row=body.insertRow();row.append(elem('th','',name));
-    for(const ix of columns){
+  const fields=['sSame','sReal','sSim'];
+  const groups=[['real0','sim0','maskA'],['real1','sim1','maskB']];
+  function clear(){
+    all('.compared',matrix).forEach(x=>x.classList.remove('compared'));
+    all('.lit',table).forEach(x=>x.classList.remove('lit'));
+  }
+  clear();
+  [[3,5,7],[4,6,8],[0,1,2]].forEach((keys,j)=>{
+    const row=body.insertRow();
+    const name=j<2?names[j]:'两物体平均';
+    const h=elem('th','',name);h.scope='row';
+    if(j<2)h.append(elem('span','translation',current.words[j]));
+    row.append(h);
+    keys.forEach((ix,col)=>{
       const cell=row.insertCell();
       cell.textContent=score(values[ix]);
-      if(ix<6)cell.id=fields[ix];
-    }
-  }
+      if(ix<3)cell.id=fields[ix];
+      const [a,b]=links[col];
+      cell.tabIndex=0;
+      cell.setAttribute('aria-label',name+'的'+labels[a]+'与'+labels[b]+'余弦相似度 '+cell.textContent);
+      cell.onpointerenter=cell.onfocus=()=>{
+        clear();
+        for(const group of j===2?groups:[groups[j]]){
+          for(const k of [a,b])$(group[k]).closest('figure').classList.add('compared');
+        }
+        for(const item of [h,header.cells[col+1],cell])item.classList.add('lit');
+      };
+      cell.onblur=cell.onpointerleave=clear;
+    });
+  });
   $('comparisons').replaceChildren(table);
 }
 $('files').onclick=()=>{
@@ -544,20 +555,19 @@ $('files').onclick=()=>{
   for(const [label,file] of [['240 个场景','scenes'],['全部场景逐层逐头','scores']]){
     const link=elem('a','',label);
     link.append(elem('span','',file+'.csv'));
-    link.href=file+'.csv?v=4';link.download=file+'.csv';box.append(link);
+    link.href=file+'.csv?v=6';link.download=file+'.csv';box.append(link);
   }
   detail.append(box);
 };
 function openMask(index){
   showDetails('Mask',false);
   const frame=elem('div','large'),switcher=elem('div','row maskOptions');
-  const options=[...data.masks,data.maskDelta];
   function change(i){
-    frame.replaceChildren(canvasMap(options[i],1,i===2));
-    $('detailTitle').textContent=i===2?'Mask A − B':'Mask '+titles[i]+' · '+current.words[i];
+    frame.replaceChildren(canvasMap(data.masks[i],1));
+    $('detailTitle').textContent=pairNames(current)[i]+' · 目标掩码';
     all('button',switcher).forEach((b,k)=>b.setAttribute('aria-pressed',String(i===k)));
   }
-  titles.forEach((name,k)=>{
+  pairNames(current).forEach((name,k)=>{
     const button=elem('button','',name);
     button.onclick=()=>change(k);switcher.append(button);
   });
@@ -567,9 +577,12 @@ function fromURL(){
   if(dialog.open)dialog.close();
   const params=new URLSearchParams(location.search);
   $('filters').reset();$('query').value='';$('sort').value='';
+  if(params.has('rangeMetric')&&!/^[0-2]$/.test(params.get('rangeMetric'))){
+    for(const key of ['rangeMetric','min','max'])params.delete(key);
+  }
   for(const name of fields)if(params.has(name)){
     const el=$(name),v=params.get(name);
-    if(name==='sort'&&!/^[012345n][+-]$/.test(v))continue;
+    if(name==='sort'&&!/^[012n][+-]$/.test(v))continue;
     if(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v))el.value=v;
   }
   fold(['batch','sub','cam','object','min','max'].some(x=>$(x).value));
@@ -578,7 +591,7 @@ function fromURL(){
   const base=params.has('base')&&/^([0-9]|[1-4][0-9]|5[0-4])$/.test(params.get('base'))?Number(params.get('base')):panelIndex();
   $('listLayer').value=base===48?-1:base>=49?base-49:Math.floor(base/8);
   $('listHead').value=base>=48?-1:base%8;
-  displayMap=/^[0-2]$/.test(params.get('view'))?+params.get('view'):2;
+  displayMap=params.get('view')==='1'?1:0;
   $('overlay').checked=params.get('overlay')==='1';
   const s=catalog.find(x=>x.id===params.get('scene'));
   if(s){
@@ -589,7 +602,7 @@ function fromURL(){
   if(history.state?.scroll!=null)window.scrollTo(0,history.state.scroll);
 }
 async function init(){
-  const response=await fetch('scenes.json?v=4');
+  const response=await fetch('scenes.json?v=6');
   if(!response.ok)throw Error('读取场景列表失败');
   catalog=await response.json();
   catalog.forEach((s,i)=>{
