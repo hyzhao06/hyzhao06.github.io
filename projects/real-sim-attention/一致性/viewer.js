@@ -19,124 +19,180 @@ const serial = i => String(i+1).padStart(3,'0');
 const score = (x,d=4)=>x==null?'—':x.toFixed(d);
 const percent = x=>(x*100).toFixed(3)+'%';
 const options = (select, list)=>list.forEach(([v,k])=>select.add(new Option(k,v)));
-const mob=matchMedia('(max-width:990px)');
-const params=new URLSearchParams(location.search);
 let catalog=[], matches=[], current, data=null, selection, pending, version=0, currentCell=0;
 let layer=-1, head=-1;
 const list=$('list'), matrix=$('matrix'), dialog=$('detail'), detail=$('detailBody');
 const domains=['实拍','仿真'];
-const formula=['同词余弦','异词余弦','差图余弦'];
+const formula=['Real–Sim','Real–Mask','Sim–Mask','换词差图'];
 const titles=['A','B','A − B'];
 const mapping = ['实拍 A','实拍 B','仿真 A','仿真 B'];
 const hc = i=>'L'+blocks[Math.floor(i/8)]+' · H'+(i%8);
 const modeName = ()=>layer<0?'48 头平均':head<0?'L'+blocks[layer]+' 层内平均':hc(layer*8+head);
-const queryFields=['query','batch','sub','cam','object','assignment','min','max','rangeMetric','sort'];
-const fieldSet=new Set(queryFields);
+const fields=['query','batch','sub','cam','object','min','max','rangeMetric','sort'];
 const normalize=x=>String(x).toLowerCase().trim();
 const atPoint=([x,y])=>Math.floor((x+.5)/40)+16*Math.floor((y+.5)/40);
-const panelIndex=()=>layer<0?48:head<0?49+layer:layer*8+head;
-
-
-function drawer(show) {
-  show=show && mob.matches;
-  document.body.classList.toggle('open', show);
-  document.querySelector('.shade').hidden=!show;
-  $('browse').setAttribute('aria-expanded',String(show));
-  $('main').inert=show;
-  if(show){$('done').focus();scrollActive()}
-}
-$('browse').onclick=()=>drawer(true);
-$('done').onclick=document.querySelector('.shade').onclick=()=>drawer(false);
-mob.addEventListener('change',()=>drawer(false));
+const panel=(l,h)=>l<0?48:h<0?49+l:l*8+h;
+const panelIndex=()=>panel(layer,head);
+const listIndex=()=>panel(+$('listLayer').value,+$('listHead').value);
+const meanFor=ix=>formula.map((_,j)=>matches.length?matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length:null);
+const opts=formula.map((label,j)=>[j,label]);
+options($('rangeMetric'),opts);
+options($('listLayer'),blocks.map((b,i)=>[i,'第 '+b+' 层']));
+options($('listHead'),Array.from({length:8},(_,i)=>[i,'H'+i]));
 function fold(active) {
   $('filters').hidden=!active;
   $('toggle').setAttribute('aria-expanded',String(active));
 }
 $('toggle').onclick=()=>fold($('filters').hidden);
 $('filters').onsubmit=e=>e.preventDefault();
-function updateURL(){
+function urlFor(scene,chosenLayer,chosenHead){
   const p=new URLSearchParams();
-  if(current)p.set('scene',current.id);
-  if(layer>=0)p.set('layer',blocks[layer]);
-  if(head>=0 && layer>=0)p.set('head',head);
+  if(scene)p.set('scene',scene.id);
+  if(chosenLayer>=0)p.set('layer',blocks[chosenLayer]);
+  if(chosenHead>=0 && chosenLayer>=0)p.set('head',chosenHead);
+  if(scene&&listIndex()!==panel(chosenLayer,chosenHead))p.set('base',listIndex());
   if($('overlay').checked)p.set('overlay','1');
   if($('scoreSwitch').getAttribute('aria-pressed')==='true')p.set('view','3');
   else if($('gallery').value!=='2')p.set('view',$('gallery').value);
-  for(const field of fieldSet){
+  for(const field of fields){
     const value=$(field).value;
-    if(value && !(field==='rangeMetric'&&value==='2'))p.set(field,value);
+    if(value && !(field==='rangeMetric'&&value==='0'))p.set(field,value);
   }
-  history.replaceState(null,'',location.pathname+(p.size?'?'+p:''));
+  return location.pathname+(p.size?'?'+p:'');
 }
-function scrollActive(){
-  const a=list.querySelector('[aria-current=true]');
-  if(!a)return;
-  const bounds=a.getBoundingClientRect(), viewport=list.getBoundingClientRect();
-  if(bounds.top<viewport.top||bounds.bottom>viewport.bottom)list.scrollTop+=bounds.top-viewport.top-(viewport.height-bounds.height)/2;
+function updateURL(){
+  history.replaceState(history.state,'',urlFor(current,layer,head));
 }
 function markSelected(){
   const idx=matches.indexOf(current);
-  list.querySelector('[aria-current=true]')?.removeAttribute('aria-current');
-  if(idx>=0)list.children[idx]?.setAttribute('aria-current','true');
   $('prev').disabled=idx<=0;
   $('next').disabled=idx<0||idx>=matches.length-1;
   $('position').textContent=(idx+1)+' / '+matches.length;
-  scrollActive();
+  const bar=$('railList');
+  if(bar._matches!==matches){
+    const frag=document.createDocumentFragment();
+    for(const s of matches){
+      const b=elem('button','railEntry');
+      b.append(elem('span','mono',serial(s.i)),elem('span','',pairNames(s).join(' / ')));
+      b.title=serial(s.i)+' · '+s.words.join(' / ');
+      b.onclick=()=>choose(s,true);
+      frag.append(b);
+    }
+    bar.replaceChildren(frag);bar._matches=matches;
+  }
+  bar.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  bar.children[idx]?.setAttribute('aria-current','true');
+  scrollRail();
 }
-function filter(keep=true){
-  const f=Object.fromEntries(queryFields.map(k=>[k,$(k).value]));
+function scrollRail(){
+  const bar=$('railList'),row=bar.querySelector('[aria-current]');
+  if(!row||!bar.clientHeight)return;
+  const top=row.offsetTop;
+  if(top<bar.scrollTop||top+row.offsetHeight>bar.scrollTop+bar.clientHeight)
+    bar.scrollTop=top-(bar.clientHeight-row.offsetHeight)/2;
+}
+$('collapse').onclick=()=>{
+  const hidden=$('main').classList.toggle('collapsed');
+  $('collapse').setAttribute('aria-expanded',String(!hidden));
+  $('collapse').setAttribute('aria-label',hidden?'展开场景栏':'收起场景栏');
+  scrollRail();
+};
+function filter(){
+  const f=Object.fromEntries(fields.map(k=>[k,$(k).value]));
   const words=normalize(f.query).split(/\s+/);
+  const ix=listIndex();
   matches=catalog.filter(s=>{
-    const value=s.scores[+f.rangeMetric];
+    const value=s.scores[ix][+f.rangeMetric];
     return words.every(w=>/^\d{3}$/.test(w)?serial(s.i)===w:s.search.includes(w)) &&
       (!f.batch||s.split===+f.batch)&&(!f.cam||s.cam===+f.cam)&&(!f.sub||s.sub===+f.sub)&&
-      (!f.object||s.words.includes(f.object))&&(!f.assignment||s.scores[3]===+f.assignment)&&
+      (!f.object||s.words.includes(f.object))&&
       (f.min===''||value>=Number(f.min))&&(f.max===''||value<=Number(f.max));
   });
-  const metric=f.sort?Number(f.sort[0]):2;
-  if(f.sort)matches.sort((a,b)=>(a.scores[metric]-b.scores[metric])*(f.sort[1]==='-'?-1:1));
-  $('sortLabel').textContent=formula[metric];
+  if(f.sort){
+    const get=s=>f.sort[0]==='n'?s.i:s.scores[ix][+f.sort[0]];
+    matches.sort((a,b)=>(get(a)-get(b))*(f.sort[1]==='-'?-1:1));
+  }
+  for(const b of all('button[data-sort]')){
+    if((f.sort[0]||'n')===b.dataset.sort)b.parentElement.setAttribute('aria-sort',f.sort[1]==='-'?'descending':'ascending');
+    else b.parentElement.removeAttribute('aria-sort');
+  }
   $('count').textContent=matches.length+' / '+catalog.length;
-  $('toggle').classList.toggle('active',!!(f.batch||f.cam||f.sub||f.object||f.assignment||f.min||f.max));
-  const frag=document.createDocumentFragment();
+  $('toggle').classList.toggle('active',!!(f.batch||f.cam||f.sub||f.object||f.min||f.max));
+  $('layers').disabled=!matches.length;
+  $('aggregate').hidden=!matches.length;
+  $('aggregateLabel').textContent=matches.length+' 景均值';
+  const means=meanFor(ix);
+  all('td',$('aggregate')).forEach((td,j)=>{td.textContent=score(means[j]);td.setAttribute('aria-label',matches.length+' 景均值 '+td.textContent)});
+  $('listStatus').textContent='没有匹配的场景';
+  $('listStatus').hidden=!!matches.length;
+}
+function overview(focusId){
+  pending?.abort();version++;current=null;data=null;
+  $('main').hidden=true;$('overview').hidden=false;
+  document.title='一致性';
+  layer=+$('listLayer').value;head=+$('listHead').value;
+  $('listHead').hidden=layer<0;
+  filter();updateURL();
+  const ix=panelIndex(),frag=document.createDocumentFragment();
   for(const s of matches){
-    const a=elem('button','entry');
-    a.append(elem('span','idx',serial(s.i)),elem('span','pair',pairNames(s).join(' / ')),elem('span','result',score(s.scores[metric],3)),elem('span','sid',s.id));
-    a.addEventListener('click',()=>{drawer(false);choose(s,true)});
-    frag.append(a);
+    const row=elem('tr'),a=elem('a','idx',serial(s.i)),td=elem('td');
+    a.href=urlFor(s,layer,head);a.setAttribute('aria-label','查看场景 '+serial(s.i));
+    td.append(a);row.append(td);row.id='row-'+s.id;
+    const shots=elem('div','shots'),pair=elem('td');
+    for(const ext of ['jpg','png']){
+      const img=elem('img');img.loading='lazy';img.decoding='async';
+      img.alt=ext==='jpg'?'实拍':'仿真';img.src='data/'+s.id+'.'+ext;shots.append(img);
+    }
+    pair.append(shots);row.append(pair);
+    pairNames(s).forEach((name,i)=>{
+      const cell=elem('td','name',name);cell.append(elem('span','',s.words[i]));row.append(cell);
+    });
+    for(const v of s.scores[ix].slice(0,4))row.append(elem('td','',score(v)));
+    row.onclick=e=>{
+      if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();
+      history.replaceState({focus:s.id,scroll:window.scrollY},'',location.href);
+      history.pushState({fromList:true},'',a.href);
+      choose(s,true);
+    };
+    frag.append(row);
   }
   list.replaceChildren(frag);
-  list.scrollTop=0;
-  if(matches.length===0){
-    pending?.abort();version++;current=null;data=null;
-    $('content').hidden=true;
-    $('scene').textContent='一致性'; $('code').textContent='';
-    const b=elem('button','','重置');
-    b.onclick=reset;
-    $('status').hidden=false;
-    $('status').replaceChildren('没有匹配的场景',b);
-    list.append(elem('p','empty','没有匹配的场景'));
-    markSelected();updateURL();return;
+  const active=focusId&&$('row-'+focusId);
+  if(active){
+    active.setAttribute('aria-current','true');
+    const {top,bottom}=active.getBoundingClientRect();
+    if(top<90||bottom>innerHeight)active.scrollIntoView({block:'center'});
   }
-  if(!keep||!matches.includes(current)||!data)choose(keep&&matches.includes(current)?current:matches[0]);
-  else {markSelected();updateURL()}
 }
 function reset(){
   $('filters').reset();$('query').value='';$('sort').value='';
-  filter(false);
+  overview();
 }
 $('reset').onclick=reset;
-for(const name of queryFields)$(name).addEventListener('input',()=>filter());
+for(const name of fields)$(name).addEventListener('input',()=>overview());
+$('listLayer').onchange=()=>{$('listHead').value=-1;overview()};
+$('listHead').onchange=()=>overview();
+for(const b of all('button[data-sort]'))b.onclick=()=>{
+  const k=b.dataset.sort, last=$('sort').value;
+  $('sort').value=k==='n'?(last===''?'n-':''):last===k+'-'?k+'+':k+'-';
+  overview();
+};
 function cycle(offset){
   const s=matches[matches.indexOf(current)+offset];
   if(s)choose(s,true);
 }
 $('prev').onclick=()=>cycle(-1);
 $('next').onclick=()=>cycle(1);
+$('back').onclick=()=>{
+  const focus=current?.id;
+  if(history.state?.fromList){history.back();return}
+  overview(focus);
+};
 document.addEventListener('keydown',e=>{
-  if(dialog.open)return;
-  if(e.key==='Escape'){drawer(false);return}
-  if(e.target.closest('input,select,textarea,form')||e.ctrlKey||e.metaKey||e.altKey||document.body.classList.contains('open'))return;
+  if(dialog.open||!current)return;
+  if(e.key==='Escape'){$('back').click();return}
+  if(e.target.closest('input,select,textarea,form')||e.ctrlKey||e.metaKey||e.altKey)return;
   if(['ArrowLeft','ArrowRight'].includes(e.key)){
     e.preventDefault();cycle(e.key==='ArrowRight'?1:-1);
   }
@@ -152,18 +208,22 @@ function cosine(a,b){
   for(let i=0;i<a.length;i++){dot+=a[i]*b[i];x+=a[i]**2;y+=b[i]**2}
   return x*y>1e-28?Math.min(1,Math.max(-1,dot/Math.sqrt(x*y))):null;
 }
-function metrics(p){
+function metrics(p,masks){
   const views=[p[0],p[1],p[0].map((a,i)=>a-p[1][i]),p[2],p[3],p[2].map((a,i)=>a-p[3][i])];
   const byTarget=[0,1,2].map(i=>cosine(views[i],views[i+3]));
-  const same=(byTarget[0]+byTarget[1])/2;
-  const cross=(cosine(p[0],p[3])+cosine(p[1],p[2]))/2;
-  return {views,byTarget,scores:[same,cross,byTarget[2]]};
+  const pairs=[byTarget.slice(0,2),...[0,2].map(d=>masks.map((m,j)=>cosine(p[d+j],m)))];
+  const scores=[...pairs.map(a=>(a[0]+a[1])/2),byTarget[2]];
+  return {views,byTarget,pairs,scores};
 }
 function unpack(bytes,images,s){
   if(bytes.byteLength!==77568)throw Error('数据文件不完整');
   const raw=Float64Array.from(new Uint16Array(bytes,0,36864),half);
   const masses=new Float32Array(bytes,73728,192);
-  const means=new Float32Array(bytes,74496,768);
+  const masks=s.regions.map(cells=>{
+    const coverage=new Float64Array(192);
+    for(const [i,count] of cells)coverage[i]=count/1600;
+    return coverage;
+  });
   const parts=[];
   // 0..47 individual heads, 48 overall mean, 49..54 layer means.
   for(let i=0;i<55;i++){
@@ -181,20 +241,21 @@ function unpack(bytes,images,s){
         }
         m+=masses[ix]/num;
       }
-      if(i===48)norm=Float64Array.from(means.subarray(j*192,(j+1)*192));
       p.push(norm);u.push(weights);mass.push(m);
       cached.push(num===1?raw.subarray((j*48+i)*192,(j*48+i+1)*192):norm);
     }
-    const z=metrics(p);
-    if(i===48){
-      if(z.scores.some((q,j)=>Math.abs(q-s.scores[j])>1e-5))throw Error('场景编号与数据不符');
-      z.scores=s.scores.slice(0,3);
-    }
+    const z=metrics(p,masks);
+    if(z.scores.some((q,j)=>q==null||Math.abs(q-s.scores[i][j])>1e-8))
+      throw Error('场景与指标不符');
+    const expected=s.scores[i];
+    if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+4])>1e-8))throw Error('目标数据不符');
+    z.scores=expected.slice(0,4);
     parts.push({...z,p,cached,u,mass});
   }
-  return {parts,images};
+  return {parts,images,masks};
 }
 async function choose(s,top=false){
+  $('overview').hidden=true;$('main').hidden=false;
   const generation=++version;
   if(top)window.scrollTo({top:0,behavior:'instant'});
   pending?.abort();pending=new AbortController();
@@ -322,10 +383,7 @@ function render(){
   $('neg').textContent='B −'+percent(z.diffMax);$('pos').textContent='+'+percent(z.diffMax)+' A';
   for(const tile of all('.tile',matrix))drawFrame(tile,+tile.dataset.dom,+tile.dataset.col);
   inspect(currentCell);
-  ['sSame','sCross','sDelta'].forEach((id,i)=>$(id).textContent=score(z.scores[i]));
-  $('assignBox').hidden=ix!==48;
-  $('assignmentLabel').textContent=current.scores[3]===1?'两域均正确':current.scores[5]===1?'仿真错误':current.scores[6]===1?'实拍错误':'两域错误';
-  $('assignmentLabel').classList.toggle('miss',current.scores[3]!==1);
+  showMeasurements(z,ix);
   all('[data-pick]').forEach(e=>{
     const on=Number(e.dataset.pick)===ix;
     e.setAttribute('aria-pressed',String(on));
@@ -361,16 +419,16 @@ function gallery(){
   if(!data)return;
   const metric=$('scoreSwitch').getAttribute('aria-pressed')==='true'?3:Number($('gallery').value);
   $('scoreSwitch').textContent=metric===3?'逐头热图':'逐头分数';
-  $('gallery').hidden=metric===3;
+  $('gallery').hidden=$('zoom').hidden=metric===3;
   const grid=$('galleryGrid'),table=$('scoreTable');
   grid.hidden=$('gridLabel').hidden=metric===3;table.hidden=metric!==3;
   $('gridLabel').lastElementChild.textContent=['A 余弦','B 余弦','差图余弦'][metric]||'';
   if(metric===3){
-    const t=makeTable(['层 / 头','A 余弦','B 余弦','同词','异词','差图','实拍 A · m','实拍 B · m','仿真 A · m','仿真 B · m']);
+    const t=makeTable(['层 / 头',...formula]);
     data.parts.slice(0,48).forEach((p,i)=>{
       const row=t.tBodies[0].insertRow();
       row.insertCell().append(pickButton(i,hc(i),'plain'));
-      for(const v of [...p.byTarget.slice(0,2),...p.scores,...p.mass])row.insertCell().textContent=score(v,5);
+      for(const v of p.scores)row.insertCell().textContent=score(v,5);
       row.classList.toggle('active',i===panelIndex());
     });
     table.replaceChildren(t);
@@ -398,6 +456,12 @@ function gallery(){
   updateURL();
 }
 $('gallery').onchange=gallery;
+$('zoom').onclick=()=>{
+  const zoom=$('galleryGrid').classList.toggle('zoom');
+  $('zoom').setAttribute('aria-pressed',String(zoom));
+  $('zoom').textContent=zoom?'缩小':'放大';
+  $('gridLabel').firstElementChild.textContent=zoom?'上 · 实拍　下 · 仿真':'实拍 / 仿真';
+};
 $('scoreSwitch').onclick=()=>{
   $('scoreSwitch').setAttribute('aria-pressed',String($('scoreSwitch').getAttribute('aria-pressed')!=='true'));
   gallery();
@@ -443,13 +507,13 @@ function openValues(){
   options(src,[[48,'48 头平均'],...blocks.flatMap((b,i)=>[[49+i,'L'+b+' · 层内平均'],...Array.from({length:8},(_,h)=>[i*8+h,hc(i*8+h)])])]);
   src.value=panelIndex();
   options(choice,mapping.map((z,i)=>[i,z+' · '+current.words[i%2]]));
-  options(kind,[['cached','图内权重 P'],['u','全行权重 U（近似）']]);
+  options(kind,[['cached','图内权重 P'],['u','全行权重 U（近似）'],['mask','掩码覆盖率']]);
   const info=elem('div','valueInfo'), box=elem('div','scroll');
   bar.append(src,choice,kind);detail.append(bar,info,box);
   function update(){
-    const obj=data.parts[Number(src.value)],q=Number(choice.value),v=obj[kind.value][q];
+    const obj=data.parts[Number(src.value)],q=Number(choice.value),v=kind.value==='mask'?data.masks[q%2]:obj[kind.value][q];
     const m=obj.mass[q];
-    info.textContent='图像总权重 m = '+m.toPrecision(8);
+    info.textContent=kind.value==='mask'?'掩码覆盖率 · '+current.words[q%2]:'图像总权重 m = '+m.toPrecision(8);
     const t=makeTable(['',...Array.from({length:16},(_,j)=>j)]);
     const max=Math.max(...v);
     for(let y=0;y<12;y++){
@@ -460,7 +524,7 @@ function openValues(){
         cell.title='格 '+ix+'　'+v[ix].toPrecision(9);
         cell.setAttribute('aria-label',cell.title);
         cell.style.background='color-mix(in srgb, var(--strong) '+(30*Math.sqrt(v[ix]/max))+'%, transparent)';
-        cell.onclick=()=>{info.textContent='格 '+ix+' = '+v[ix].toPrecision(10)+'　　m = '+m.toPrecision(8)};
+        cell.onclick=()=>{info.textContent='格 '+ix+' = '+v[ix].toPrecision(10)+(kind.value==='mask'?'':'　　m = '+m.toPrecision(8))};
       }
     }
     box.replaceChildren(t);
@@ -471,21 +535,127 @@ function openValues(){
 $('values').onclick=openValues;
 $('export').onclick=()=>{
   if(!data)return;
-  const rows=['scene,layer,head,view,object,mass,target_cosine,same_cosine,cross_cosine,delta_cosine,cell,row,col,p,u_approx'];
+  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,delta,cell,row,col,p,u_approx,mask'];
   for(let i=0;i<55;i++){
     const obj=data.parts[i];
     const layerLabel=i===48?'all':i>=49?blocks[i-49]:blocks[Math.floor(i/8)];
     for(let q=0;q<4;q++){
-      const base=[current.id,layerLabel,i<48?i%8:'mean',q<2?'real':'sim',current.words[q%2],obj.mass[q],obj.byTarget[q%2],...obj.scores].join(',');
-      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j]].join(','));
+      const base=[current.id,layerLabel,i<48?i%8:'mean',q<2?'real':'sim',current.words[q%2],obj.mass[q],...obj.pairs.map(a=>a[q%2]),...obj.scores].join(',');
+      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j]].join(','));
     }
   }
   const file=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv;charset=utf-8;'}));
   const a=elem('a');a.href=file;a.download=current.id+'.csv';a.click();
   setTimeout(()=>URL.revokeObjectURL(file),15000);
 };
+function comparison(label,values,ids){
+  const table=elem('table','similarity'),header=table.createTHead().insertRow();
+  const names=['Sim','Real','Mask'];
+  for(const name of [label,...names])header.append(elem('th','',name));
+  const body=table.createTBody();
+  const positions=[[-1,0,2],[0,-1,1],[2,1,-1]];
+  for(let r=0;r<3;r++){
+    const row=body.insertRow();row.append(elem('th','',names[r]));
+    for(let c=0;c<3;c++){
+      const cell=row.insertCell(),ix=positions[r][c];
+      if(ix<0)continue;
+      cell.textContent=score(values[ix]);
+      if(ids && r<c)cell.id=['sSame','sReal','sSim'][ix];
+    }
+  }
+  const delta=table.createTFoot().insertRow(),name=elem('th','','换词差图 · Sim–Real');
+  name.colSpan=3;delta.append(name);
+  const cell=delta.insertCell();cell.textContent=score(values[3]);if(ids)cell.id='sDelta';
+  return table;
+}
+function showMeasurements(z,ix){
+  const choice=$('targets').querySelector('[aria-pressed="true"]').dataset.target;
+  const use=choice==='mean'?[0,1,2,3]:[4+Number(choice),6+Number(choice),8+Number(choice),3];
+  const means=use.map(j=>matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length);
+  const values=use.map(j=>current.scores[ix][j]);
+  $('comparisons').replaceChildren(comparison('本场景',values,true),comparison(matches.length+' 景均值',means,false));
+}
+for(const target of all('#targets button')){
+  target.onclick=()=>{
+    all('#targets button').forEach(b=>b.setAttribute('aria-pressed',String(b===target)));
+    showMeasurements(selection,panelIndex());
+  };
+}
+$('layers').onclick=()=>{
+  showDetails('分层均值 · '+matches.length+' 景',true);
+  const t=makeTable(['层',...formula]);
+  for(const i of [48,49,50,51,52,53,54]){
+    const row=t.tBodies[0].insertRow();
+    const b=elem('button','plain',i===48?'全部':'L'+blocks[i-49]);
+    b.onclick=()=>{
+      $('listLayer').value=i===48?-1:i-49;$('listHead').value=-1;
+      dialog.close();overview();
+    };
+    row.insertCell().append(b);
+    for(const v of meanFor(i))row.insertCell().textContent=score(v);
+    if(i===listIndex())row.classList.add('active');
+  }
+  const scroll=elem('div','scroll');scroll.append(t);detail.append(scroll);
+};
+$('files').onclick=()=>{
+  showDetails('下载 CSV',false);
+  const box=elem('div','downloads');
+  for(const [label,file] of [['240 个场景','scenes'],['分层与逐头均值','summary'],['全部场景逐层逐头','scores']]){
+    const link=elem('a','',label);
+    link.append(elem('span','',file+'.csv'));
+    link.href=file+'.csv?v=3';link.download=file+'.csv';box.append(link);
+  }
+  detail.append(box);
+};
+$('masks').onclick=()=>{
+  showDetails('目标掩码',true);
+  const pair=elem('div','maskPair'),read=elem('div','reading'),tiles=[];
+  function show(cell){
+    for(const tile of tiles)spots(tile,cell);
+    read.textContent='格 '+cell+'　 A '+percent(data.masks[0][cell])+'　 B '+percent(data.masks[1][cell]);
+  }
+  data.masks.forEach((mask,j)=>{
+    const panel=elem('div'),tile=elem('div','tile tracking'),cv=elem('canvas');
+    cv.width=16;cv.height=12;
+    const ctx=cv.getContext('2d');
+    const pixels=ctx.createImageData(16,12);
+    mask.forEach((v,i)=>{const x=255*v;pixels.data.set([x,x,x,255],4*i)});
+    ctx.putImageData(pixels,0,0);
+    tile.append(cv);tiles.push(tile);
+    tile.onpointermove=tile.onclick=e=>show(pixel(e,tile));
+    panel.append(elem('h3','',titles[j]+' · '+current.words[j]),tile);pair.append(panel);
+  });
+  detail.append(pair,read);show(currentCell);
+};
+function fromURL(){
+  if(dialog.open)dialog.close();
+  const params=new URLSearchParams(location.search);
+  $('filters').reset();$('query').value='';$('sort').value='';
+  for(const name of fields)if(params.has(name)){
+    const el=$(name),v=params.get(name);
+    if(name==='sort'&&!/^[0123n][+-]$/.test(v))continue;
+    if(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v))el.value=v;
+  }
+  fold(['batch','sub','cam','object','min','max'].some(x=>$(x).value));
+  layer=blocks.indexOf(Number(params.get('layer')));
+  head=layer>=0 && /^[0-7]$/.test(params.get('head'))?Number(params.get('head')):-1;
+  const base=params.has('base')&&/^([0-9]|[1-4][0-9]|5[0-4])$/.test(params.get('base'))?Number(params.get('base')):panelIndex();
+  $('listLayer').value=base===48?-1:base>=49?base-49:Math.floor(base/8);
+  $('listHead').value=base>=48?-1:base%8;
+  const galleryMode=params.get('view')!=='3';
+  $('scoreSwitch').setAttribute('aria-pressed',String(!galleryMode));
+  $('gallery').value=/^[0-2]$/.test(params.get('view'))?params.get('view'):'2';
+  $('overlay').checked=params.get('overlay')==='1';
+  const s=catalog.find(x=>x.id===params.get('scene'));
+  if(s){
+    filter();
+    if(matches.includes(s)){choose(s,true);return}
+  }
+  overview(history.state?.focus);
+  if(history.state?.scroll!=null)window.scrollTo(0,history.state.scroll);
+}
 async function init(){
-  const response=await fetch('scenes.json');
+  const response=await fetch('scenes.json?v=3');
   if(!response.ok)throw Error('读取场景列表失败');
   catalog=await response.json();
   catalog.forEach((s,i)=>{
@@ -493,17 +663,8 @@ async function init(){
     s.search=[serial(i),s.id,...s.words,...pairNames(s)].join(' ').toLowerCase();
   });
   options($('object'),[...new Set(catalog.flatMap(s=>s.words))].sort().map(w=>[w,cn[w]||w]));
-  for(const name of fieldSet)if(params.has(name)){
-    const el=$(name),v=params.get(name);
-    if(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v))el.value=v;
-  }
-  if(['batch','sub','cam','object','min','max','assignment'].some(x=>$(x).value))fold(true);
-  current=catalog.find(x=>x.id===params.get('scene'));
-  layer=blocks.indexOf(Number(params.get('layer')));
-  if(layer>=0 && /^[0-7]$/.test(params.get('head')))head=Number(params.get('head'));
-  if(params.get('view')==='3')$('scoreSwitch').setAttribute('aria-pressed','true');
-  else if(/^[0-2]$/.test(params.get('view')))$('gallery').value=params.get('view');
-  $('overlay').checked=params.get('overlay')==='1';
-  filter();
+  history.scrollRestoration='manual';
+  window.addEventListener('popstate',fromURL);
+  fromURL();
 }
-init().catch(error=>{$('status').textContent='场景列表加载失败';console.error(error)});
+init().catch(error=>{$('listStatus').textContent='场景列表加载失败';console.error(error)});
