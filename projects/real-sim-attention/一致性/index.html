@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一致性 · Real–Sim Attention</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="top"><div>
+  <a class="author" href="../../../">Hengyu Zhao</a>
+  <a class="project" href="../">Real–Sim Attention</a>
+  <nav><a href="./" aria-current="page">一致性</a><a href="../训练探针/">训练探针</a></nav>
+  <button id="theme" type="button" class="plain" aria-label="切换主题"></button>
+</div></header>
+<div class="workspace">
+  <div class="shade" hidden></div>
+  <aside aria-label="场景筛选" id="sidebar">
+    <div class="split"><h2>场景 <span id="count"></span></h2><div class="row"><a href="scenes.csv" download>汇总 CSV</a><button class="mobile plain" id="done">收起</button></div></div>
+    <div class="tools">
+      <input type="search" id="query" placeholder="编号、物体或场景 ID" aria-label="搜索场景">
+      <button id="toggle" aria-expanded="false" aria-controls="filters">筛选</button>
+    </div>
+    <form id="filters" hidden>
+      <select id="batch" aria-label="批次"><option value="">全部批次</option><option value="60">首测 60</option><option value="180">扩测 180</option></select>
+      <select id="assignment" aria-label="配对结果"><option value="">全部配对</option><option value="1">两域均正确</option><option value="0">配对失败</option></select>
+      <select id="sub" aria-label="参与者"><option value="">全部参与者</option><option value="8">参与者 08</option><option value="9">参与者 09</option><option value="10">参与者 10</option></select>
+      <select id="cam" aria-label="机位"><option value="">全部机位</option><option value="2">机位 2</option><option value="3">机位 3</option><option value="6">机位 6</option><option value="7">机位 7</option></select>
+      <select id="object" aria-label="筛选目标"><option value="">全部物体</option></select>
+      <select id="rangeMetric" aria-label="筛选指标"><option value="2">差图余弦</option><option value="0">同词余弦</option><option value="1">异词余弦</option></select>
+      <input type="number" id="min" min="-1" max="1" step="any" placeholder="最小值" aria-label="最小值">
+      <input type="number" id="max" min="-1" max="1" step="any" placeholder="最大值" aria-label="最大值">
+    </form>
+    <div class="split order">
+      <select id="sort" aria-label="排序">
+        <option value="">场景顺序</option><option value="2-">差图余弦 ↓</option><option value="2+">差图余弦 ↑</option>
+        <option value="0-">同词余弦 ↓</option><option value="0+">同词余弦 ↑</option>
+        <option value="1-">异词余弦 ↓</option><option value="1+">异词余弦 ↑</option>
+      </select>
+      <button id="reset" class="plain">重置</button>
+      <span id="sortLabel">差图余弦</span>
+    </div>
+    <div id="list" aria-label="场景列表"></div>
+  </aside>
+  <main id="main">
+    <div class="split heading">
+      <div class="row"><button class="mobile" id="browse" aria-controls="sidebar">场景列表</button><h1 id="scene">一致性</h1><span class="mono" id="code"></span></div>
+      <div class="row controls"><button id="prev" aria-label="上一景">←</button><span id="position" class="mono"></span><button id="next" aria-label="下一景">→</button></div>
+    </div>
+    <div id="status" role="status">正在加载场景…</div>
+    <div id="content" hidden>
+      <div class="split toolbar">
+        <div class="row">
+          <select id="layer" aria-label="解码层"><option value="-1">48 头平均</option></select>
+          <select id="head" aria-label="查询头" hidden><option value="-1">层内平均</option></select>
+          <button id="toMean" class="plain" hidden>全部平均</button>
+        </div>
+        <div class="row">
+          <label><input id="overlay" type="checkbox"> 叠加</label>
+          <button id="values">逐格数值</button>
+          <button id="export">导出 CSV</button>
+        </div>
+      </div>
+      <div id="matrix" aria-label="实拍与仿真对照"></div>
+      <div class="split legends">
+        <span>图内权重 <span class="mono">0</span><i id="weightRamp"></i><span id="maxP" class="mono"></span></span>
+        <span>差图 <span class="mono" id="neg"></span><i id="diffRamp"></i><span id="pos" class="mono"></span></span>
+      </div>
+      <div id="readout" class="mono"></div>
+      <section class="measurements" aria-label="当前热图的余弦相似度">
+        <div>同词余弦<strong id="sSame"></strong></div>
+        <div>异词余弦<strong id="sCross"></strong></div>
+        <div>差图余弦<strong id="sDelta"></strong></div>
+        <div id="assignBox">目标配对<strong id="assignmentLabel"></strong></div>
+      </section>
+      <section id="allHeads">
+        <div class="split">
+          <h2>注意力头</h2>
+          <div class="row">
+            <button id="scoreSwitch" aria-pressed="false">逐头分数</button>
+            <select id="gallery" aria-label="逐头显示内容">
+              <option value="2">差图 A − B</option><option value="0">目标 A</option><option value="1">目标 B</option>
+            </select>
+          </div>
+        </div>
+        <div id="gridLabel" class="split"><span>实拍 / 仿真</span><span>余弦相似度</span></div>
+        <div id="galleryGrid"></div>
+        <div id="scoreTable" hidden></div>
+      </section>
+    </div>
+    <footer><span>Qwen3.5-0.8B</span><span><a href="https://dex-ycb.github.io/">DexYCB</a> · Chao et al. · <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></span></footer>
+  </main>
+</div>
+<dialog id="detail" aria-labelledby="detailTitle">
+  <div class="split"><h2 id="detailTitle"></h2><button id="close" class="plain" aria-label="关闭">×</button></div>
+  <div id="detailBody"></div>
+</dialog>
+<script src="../../../assets/site.js"></script>
+<script src="viewer.js" type="module"></script>
+</body>
+</html>

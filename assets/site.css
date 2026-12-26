@@ -40,3 +40,8 @@ h2{font-size:clamp(28px,3.2vw,48px);line-height:1.08;letter-spacing:-.025em;font
 footer{margin-top:30px;padding:28px clamp(20px,5vw,72px) 40px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
 @media(max-width:780px){.intro{min-height:58vh}.project{grid-template-columns:1fr}.image{min-height:0;aspect-ratio:16/10}h2{margin-top:42px}.copy>span{margin-top:34px}footer{gap:16px;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+.project + .project{margin-top:26px}
+.image.paired{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;min-height:0;background:var(--surface)}
+.image.paired img{height:auto;aspect-ratio:4/3;object-fit:contain}
+.project:hover .paired img{transform:none}
+@media(max-width:780px){.image.paired{aspect-ratio:8/3}}
