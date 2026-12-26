@@ -313,11 +313,11 @@ function inspect(cell){
 function buildMatrix(){
   const names=pairNames(current);
   const views=[
-    ['simPhoto','仿真原图',1,0],['realPhoto','实拍原图',0,0],
+    ['realPhoto','实拍原图',0,0],['simPhoto','仿真原图',1,0],
     ...names.flatMap((name,i)=>[
       [i===0?'maskA':'maskB',name+' · 目标掩码',2,i+1],
-      ['sim'+i,name+' · 仿真注意力',1,i+1],
-      ['real'+i,name+' · 实拍注意力',0,i+1]
+      ['real'+i,name+' · 实拍注意力',0,i+1],
+      ['sim'+i,name+' · 仿真注意力',1,i+1]
     ])
   ];
   const frag=document.createDocumentFragment();
@@ -414,10 +414,10 @@ function gallery(){
       frag.append(layerPick);
     }
     const obj=data.parts[i],b=pickButton(i,'','headcell');
-    const a=obj.p[metric],s=obj.p[2+metric];
-    const bound=Math.max(1e-10,...a.map(Math.abs),...s.map(Math.abs));
+    const real=obj.p[metric],sim=obj.p[2+metric];
+    const bound=Math.max(1e-10,...real.map(Math.abs),...sim.map(Math.abs));
     b.setAttribute('aria-label',hc(i)+' · '+pairNames(current)[metric]);
-    b.append(elem('span','compact','H'+(i%8)),canvasMap(s,bound),canvasMap(a,bound));
+    b.append(elem('span','compact','H'+(i%8)),canvasMap(real,bound),canvasMap(sim,bound));
     frag.append(b);
   }
   $('galleryGrid').replaceChildren(frag);
@@ -474,7 +474,10 @@ function showMeasurements(ix){
     const row=body.insertRow();
     const name=j<2?names[j]:'两物体平均';
     const h=elem('th','',name);h.scope='row';
-    if(j<2)h.append(elem('span','translation',current.words[j]));
+    if(j<2){
+      h.title=current.words[j];
+      h.append(elem('span','translation',current.words[j]));
+    }
     row.append(h);
     keys.forEach((ix,col)=>{
       const cell=row.insertCell();
