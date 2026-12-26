@@ -23,7 +23,8 @@ let catalog=[], matches=[], current, data=null, selection, pending, version=0, c
 let layer=-1, head=-1;
 const list=$('list'), matrix=$('matrix'), dialog=$('detail'), detail=$('detailBody');
 const domains=['实拍','仿真'];
-const formula=['Real–Sim','Real–Mask','Sim–Mask','换词差图'];
+const formula=['Real–Sim','Real–Mask','Sim–Mask','ΔR–ΔS','ΔR–ΔM','ΔS–ΔM'];
+let displayMap=2;
 const titles=['A','B','A − B'];
 const mapping = ['实拍 A','实拍 B','仿真 A','仿真 B'];
 const hc = i=>'L'+blocks[Math.floor(i/8)]+' · H'+(i%8);
@@ -52,8 +53,7 @@ function urlFor(scene,chosenLayer,chosenHead){
   if(chosenHead>=0 && chosenLayer>=0)p.set('head',chosenHead);
   if(scene&&listIndex()!==panel(chosenLayer,chosenHead))p.set('base',listIndex());
   if($('overlay').checked)p.set('overlay','1');
-  if($('scoreSwitch').getAttribute('aria-pressed')==='true')p.set('view','3');
-  else if($('gallery').value!=='2')p.set('view',$('gallery').value);
+  if(displayMap!==2)p.set('view',displayMap);
   for(const field of fields){
     const value=$(field).value;
     if(value && !(field==='rangeMetric'&&value==='0'))p.set(field,value);
@@ -67,7 +67,6 @@ function markSelected(){
   const idx=matches.indexOf(current);
   $('prev').disabled=idx<=0;
   $('next').disabled=idx<0||idx>=matches.length-1;
-  $('position').textContent=(idx+1)+' / '+matches.length;
   const bar=$('railList');
   if(bar._matches!==matches){
     const frag=document.createDocumentFragment();
@@ -147,7 +146,7 @@ function overview(focusId){
     pairNames(s).forEach((name,i)=>{
       const cell=elem('td','name',name);cell.append(elem('span','',s.words[i]));row.append(cell);
     });
-    for(const v of s.scores[ix].slice(0,4))row.append(elem('td','',score(v)));
+    for(const v of s.scores[ix].slice(0,6))row.append(elem('td','',score(v)));
     row.onclick=e=>{
       if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
       e.preventDefault();
@@ -212,7 +211,8 @@ function metrics(p,masks){
   const views=[p[0],p[1],p[0].map((a,i)=>a-p[1][i]),p[2],p[3],p[2].map((a,i)=>a-p[3][i])];
   const byTarget=[0,1,2].map(i=>cosine(views[i],views[i+3]));
   const pairs=[byTarget.slice(0,2),...[0,2].map(d=>masks.map((m,j)=>cosine(p[d+j],m)))];
-  const scores=[...pairs.map(a=>(a[0]+a[1])/2),byTarget[2]];
+  const dm=masks[0].map((v,j)=>v-masks[1][j]);
+  const scores=[...pairs.map(a=>(a[0]+a[1])/2),byTarget[2],cosine(views[2],dm),cosine(views[5],dm)];
   return {views,byTarget,pairs,scores};
 }
 function unpack(bytes,images,s){
@@ -248,11 +248,12 @@ function unpack(bytes,images,s){
     if(z.scores.some((q,j)=>q==null||Math.abs(q-s.scores[i][j])>1e-8))
       throw Error('场景与指标不符');
     const expected=s.scores[i];
-    if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+4])>1e-8))throw Error('目标数据不符');
-    z.scores=expected.slice(0,4);
+    if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+6])>1e-8))throw Error('目标数据不符');
+    z.scores=expected.slice(0,6);
     parts.push({...z,p,cached,u,mass});
   }
-  return {parts,images,masks};
+  const maskDelta=masks[0].map((v,j)=>v-masks[1][j]);
+  return {parts,images,masks,maskDelta};
 }
 async function choose(s,top=false){
   $('overview').hidden=true;$('main').hidden=false;
@@ -261,8 +262,6 @@ async function choose(s,top=false){
   pending?.abort();pending=new AbortController();
   current=s;data=null;
   markSelected();updateURL();
-  $('scene').textContent='场景 '+serial(s.i);
-  $('code').textContent=s.id;
   document.title='场景 '+serial(s.i)+' · 一致性';
   $('content').hidden=true;
   $('status').hidden=false;$('status').textContent='正在加载场景…';
@@ -327,13 +326,7 @@ function pixel(event,el){
 function inspect(cell){
   currentCell=cell;
   spots(matrix,cell);
-  const v=selection.views;
-  const items=[elem('b','', '格 '+cell)];
-  for(let d=0;d<2;d++){
-    const nums=[0,1,2].map(i=>v[d*3+i][cell]);
-    items.push(elem('span','',domains[d]+'　A '+percent(nums[0])+'　B '+percent(nums[1])+'　Δ '+(nums[2]>0?'+':'')+percent(nums[2])));
-  }
-  $('readout').replaceChildren(...items);
+  spots($('masks'),cell);
 }
 function buildMatrix(){
   matrix.replaceChildren();
@@ -341,7 +334,12 @@ function buildMatrix(){
   const captions=['输入图', 'A · '+current.words[0], 'B · '+current.words[1], 'A − B'];
   const cells=[elem('div','corner')];
   captions.forEach((caption,k)=>{
-    const cap=elem('div','cap'+(k===0?' input':''),caption);
+    const cap=elem(k?'button':'div','cap'+(k===0?' input':''),caption);
+    if(k){
+      cap.dataset.map=k-1;
+      cap.setAttribute('aria-pressed',String(displayMap===k-1));
+      cap.onclick=()=>{displayMap=k-1;gallery()};
+    }
     if(k===1||k===2)cap.title='Move the gripper to the '+current.words[k-1];
     cap.style.setProperty('--r',String(k===0?1:2*k+1));
     cells.push(cap);
@@ -355,14 +353,20 @@ function buildMatrix(){
       tile.setAttribute('aria-label','放大'+domains[d]+' '+captions[k]);
       tile.addEventListener('pointermove',e=>{
         if(e.pointerType==='touch'||!data)return;
-        matrix.classList.add('tracking');inspect(pixel(e,tile));
+        matrix.classList.add('tracking');$('masks').classList.add('tracking');inspect(pixel(e,tile));
       });
       tile.onclick=e=>{if(e.detail>0)inspect(pixel(e,tile));openImage(d,k)};
       cells.push(tile);
     }
   }
   matrix.append(...cells);matrix.classList.remove('tracking');
-  matrix.onpointerleave=()=>matrix.classList.remove('tracking');
+  const stop=()=>{matrix.classList.remove('tracking');$('masks').classList.remove('tracking')};
+  matrix.onpointerleave=$('masks').onpointerleave=stop;
+  $('masks').onpointermove=e=>{
+    if(!data||e.pointerType==='touch')return;
+    matrix.classList.add('tracking');$('masks').classList.add('tracking');
+    inspect(pixel(e,$('masks')));
+  };
 }
 function drawFrame(tile,d,k){
   tile.replaceChildren();
@@ -383,7 +387,7 @@ function render(){
   $('neg').textContent='B −'+percent(z.diffMax);$('pos').textContent='+'+percent(z.diffMax)+' A';
   for(const tile of all('.tile',matrix))drawFrame(tile,+tile.dataset.dom,+tile.dataset.col);
   inspect(currentCell);
-  showMeasurements(z,ix);
+  showMeasurements(ix);
   all('[data-pick]').forEach(e=>{
     const on=Number(e.dataset.pick)===ix;
     e.setAttribute('aria-pressed',String(on));
@@ -417,55 +421,31 @@ function makeTable(headers){
 }
 function gallery(){
   if(!data)return;
-  const metric=$('scoreSwitch').getAttribute('aria-pressed')==='true'?3:Number($('gallery').value);
-  $('scoreSwitch').textContent=metric===3?'逐头热图':'逐头分数';
-  $('gallery').hidden=$('zoom').hidden=metric===3;
-  const grid=$('galleryGrid'),table=$('scoreTable');
-  grid.hidden=$('gridLabel').hidden=metric===3;table.hidden=metric!==3;
-  $('gridLabel').lastElementChild.textContent=['A 余弦','B 余弦','差图余弦'][metric]||'';
-  if(metric===3){
-    const t=makeTable(['层 / 头',...formula]);
-    data.parts.slice(0,48).forEach((p,i)=>{
-      const row=t.tBodies[0].insertRow();
-      row.insertCell().append(pickButton(i,hc(i),'plain'));
-      for(const v of p.scores)row.insertCell().textContent=score(v,5);
-      row.classList.toggle('active',i===panelIndex());
-    });
-    table.replaceChildren(t);
-  }else{
-    const frag=document.createDocumentFragment();
-    frag.append(elem('div','col','层'));
-    for(let j=0;j<8;j++)frag.append(elem('div','col','H'+j));
-    for(let i=0;i<48;i++){
-      if(i%8===0){
-        const layerPick=pickButton(49+i/8,'L'+blocks[i/8],'layerBtn');
-        layerPick.setAttribute('aria-label','第 '+blocks[i/8]+' 层平均');
-        frag.append(layerPick);
-      }
-      const obj=data.parts[i], val=score(obj.byTarget[metric],3);
-      const b=pickButton(i,'','headcell');
-      const a=obj.views[metric],s=obj.views[3+metric];
-      const bound=Math.max(1e-10,...a.map(Math.abs),...s.map(Math.abs));
-      const tip=hc(i)+' · '+titles[metric]+' · '+val;
-      b.title=tip;b.setAttribute('aria-label',tip);
-      b.append(elem('span','compact','H'+(i%8)),canvasMap(a,bound,metric===2),canvasMap(s,bound,metric===2),elem('span','',val));
-      frag.append(b);
+  const metric=displayMap;
+  const mask=$('masks');
+  mask.title='Mask '+titles[metric];
+  mask.replaceChildren(canvasMap(metric===2?data.maskDelta:data.masks[metric],1,metric===2));
+  mask.classList.remove('tracking');
+  all('[data-map]',matrix).forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.map===metric)));
+  const frag=document.createDocumentFragment();
+  frag.append(elem('div','col',''));
+  for(let j=0;j<8;j++)frag.append(elem('div','col','H'+j));
+  for(let i=0;i<48;i++){
+    if(i%8===0){
+      const layerPick=pickButton(49+i/8,'L'+blocks[i/8],'layerBtn');
+      layerPick.setAttribute('aria-label','第 '+blocks[i/8]+' 层平均');
+      frag.append(layerPick);
     }
-    grid.replaceChildren(frag);
+    const obj=data.parts[i],b=pickButton(i,'','headcell');
+    const a=obj.views[metric],s=obj.views[3+metric];
+    const bound=Math.max(1e-10,...a.map(Math.abs),...s.map(Math.abs));
+    b.setAttribute('aria-label',hc(i)+' · '+titles[metric]);
+    b.append(elem('span','compact','H'+(i%8)),canvasMap(a,bound,metric===2),canvasMap(s,bound,metric===2));
+    frag.append(b);
   }
+  $('galleryGrid').replaceChildren(frag);
   updateURL();
 }
-$('gallery').onchange=gallery;
-$('zoom').onclick=()=>{
-  const zoom=$('galleryGrid').classList.toggle('zoom');
-  $('zoom').setAttribute('aria-pressed',String(zoom));
-  $('zoom').textContent=zoom?'缩小':'放大';
-  $('gridLabel').firstElementChild.textContent=zoom?'上 · 实拍　下 · 仿真':'实拍 / 仿真';
-};
-$('scoreSwitch').onclick=()=>{
-  $('scoreSwitch').setAttribute('aria-pressed',String($('scoreSwitch').getAttribute('aria-pressed')!=='true'));
-  gallery();
-};
 
 function showDetails(title,wide){
   detail.replaceChildren();
@@ -490,15 +470,7 @@ function openImage(d,k){
     a.href=data.images[d].src;a.target='_blank';a.rel='noopener';
     read.append(a);return;
   }
-  const update=cell=>{
-    const z=selection.views[d*3+k-1][cell];
-    spots(frame,cell);
-    frame.classList.add('tracking');
-    read.textContent='格 '+cell+'　'+z.toPrecision(8)+'　'+percent(z);
-  };
-  frame.onpointermove=e=>{if(e.pointerType!=='touch')update(pixel(e,frame))};
-  frame.onclick=e=>update(pixel(e,frame));
-  update(currentCell);
+  read.remove();
 }
 function openValues(){
   showDetails('逐格数值',true);
@@ -535,13 +507,13 @@ function openValues(){
 $('values').onclick=openValues;
 $('export').onclick=()=>{
   if(!data)return;
-  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,delta,cell,row,col,p,u_approx,mask'];
+  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,delta_real_sim,delta_real_mask,delta_sim_mask,cell,row,col,p,u_approx,mask,mask_delta'];
   for(let i=0;i<55;i++){
     const obj=data.parts[i];
     const layerLabel=i===48?'all':i>=49?blocks[i-49]:blocks[Math.floor(i/8)];
     for(let q=0;q<4;q++){
       const base=[current.id,layerLabel,i<48?i%8:'mean',q<2?'real':'sim',current.words[q%2],obj.mass[q],...obj.pairs.map(a=>a[q%2]),...obj.scores].join(',');
-      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j]].join(','));
+      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j],data.maskDelta[j]].join(','));
     }
   }
   const file=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv;charset=utf-8;'}));
@@ -550,36 +522,24 @@ $('export').onclick=()=>{
 };
 function comparison(label,values,ids){
   const table=elem('table','similarity'),header=table.createTHead().insertRow();
-  const names=['Sim','Real','Mask'];
-  for(const name of [label,...names])header.append(elem('th','',name));
+  for(const name of [label,...formula.slice(0,3)])header.append(elem('th','',name));
   const body=table.createTBody();
-  const positions=[[-1,0,2],[0,-1,1],[2,1,-1]];
-  for(let r=0;r<3;r++){
-    const row=body.insertRow();row.append(elem('th','',names[r]));
-    for(let c=0;c<3;c++){
-      const cell=row.insertCell(),ix=positions[r][c];
-      if(ix<0)continue;
+  const keys=[['A',[6,8,10]],['B',[7,9,11]],['均值',[0,1,2]],['A − B',[3,4,5]]];
+  const fields=['sSame','sReal','sSim','sDelta','sDeltaReal','sDeltaSim'];
+  for(const [name,columns] of keys){
+    const row=body.insertRow();row.append(elem('th','',name));
+    for(const ix of columns){
+      const cell=row.insertCell();
       cell.textContent=score(values[ix]);
-      if(ids && r<c)cell.id=['sSame','sReal','sSim'][ix];
+      if(ids&&ix<6)cell.id=fields[ix];
     }
   }
-  const delta=table.createTFoot().insertRow(),name=elem('th','','换词差图 · Sim–Real');
-  name.colSpan=3;delta.append(name);
-  const cell=delta.insertCell();cell.textContent=score(values[3]);if(ids)cell.id='sDelta';
   return table;
 }
-function showMeasurements(z,ix){
-  const choice=$('targets').querySelector('[aria-pressed="true"]').dataset.target;
-  const use=choice==='mean'?[0,1,2,3]:[4+Number(choice),6+Number(choice),8+Number(choice),3];
-  const means=use.map(j=>matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length);
-  const values=use.map(j=>current.scores[ix][j]);
+function showMeasurements(ix){
+  const values=current.scores[ix];
+  const means=values.map((_,j)=>matches.reduce((sum,s)=>sum+s.scores[ix][j],0)/matches.length);
   $('comparisons').replaceChildren(comparison('本场景',values,true),comparison(matches.length+' 景均值',means,false));
-}
-for(const target of all('#targets button')){
-  target.onclick=()=>{
-    all('#targets button').forEach(b=>b.setAttribute('aria-pressed',String(b===target)));
-    showMeasurements(selection,panelIndex());
-  };
 }
 $('layers').onclick=()=>{
   showDetails('分层均值 · '+matches.length+' 景',true);
@@ -603,29 +563,19 @@ $('files').onclick=()=>{
   for(const [label,file] of [['240 个场景','scenes'],['分层与逐头均值','summary'],['全部场景逐层逐头','scores']]){
     const link=elem('a','',label);
     link.append(elem('span','',file+'.csv'));
-    link.href=file+'.csv?v=3';link.download=file+'.csv';box.append(link);
+    link.href=file+'.csv?v=4';link.download=file+'.csv';box.append(link);
   }
   detail.append(box);
 };
 $('masks').onclick=()=>{
-  showDetails('目标掩码',true);
-  const pair=elem('div','maskPair'),read=elem('div','reading'),tiles=[];
-  function show(cell){
-    for(const tile of tiles)spots(tile,cell);
-    read.textContent='格 '+cell+'　 A '+percent(data.masks[0][cell])+'　 B '+percent(data.masks[1][cell]);
-  }
+  showDetails('Mask',true);
+  const pair=elem('div','maskPair');
   data.masks.forEach((mask,j)=>{
-    const panel=elem('div'),tile=elem('div','tile tracking'),cv=elem('canvas');
-    cv.width=16;cv.height=12;
-    const ctx=cv.getContext('2d');
-    const pixels=ctx.createImageData(16,12);
-    mask.forEach((v,i)=>{const x=255*v;pixels.data.set([x,x,x,255],4*i)});
-    ctx.putImageData(pixels,0,0);
-    tile.append(cv);tiles.push(tile);
-    tile.onpointermove=tile.onclick=e=>show(pixel(e,tile));
+    const panel=elem('div'),tile=elem('div','tile');
+    tile.append(canvasMap(mask,1,false));
     panel.append(elem('h3','',titles[j]+' · '+current.words[j]),tile);pair.append(panel);
   });
-  detail.append(pair,read);show(currentCell);
+  detail.append(pair);
 };
 function fromURL(){
   if(dialog.open)dialog.close();
@@ -633,7 +583,7 @@ function fromURL(){
   $('filters').reset();$('query').value='';$('sort').value='';
   for(const name of fields)if(params.has(name)){
     const el=$(name),v=params.get(name);
-    if(name==='sort'&&!/^[0123n][+-]$/.test(v))continue;
+    if(name==='sort'&&!/^[012345n][+-]$/.test(v))continue;
     if(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===v))el.value=v;
   }
   fold(['batch','sub','cam','object','min','max'].some(x=>$(x).value));
@@ -642,9 +592,7 @@ function fromURL(){
   const base=params.has('base')&&/^([0-9]|[1-4][0-9]|5[0-4])$/.test(params.get('base'))?Number(params.get('base')):panelIndex();
   $('listLayer').value=base===48?-1:base>=49?base-49:Math.floor(base/8);
   $('listHead').value=base>=48?-1:base%8;
-  const galleryMode=params.get('view')!=='3';
-  $('scoreSwitch').setAttribute('aria-pressed',String(!galleryMode));
-  $('gallery').value=/^[0-2]$/.test(params.get('view'))?params.get('view'):'2';
+  displayMap=/^[0-2]$/.test(params.get('view'))?+params.get('view'):2;
   $('overlay').checked=params.get('overlay')==='1';
   const s=catalog.find(x=>x.id===params.get('scene'));
   if(s){
@@ -655,7 +603,7 @@ function fromURL(){
   if(history.state?.scroll!=null)window.scrollTo(0,history.state.scroll);
 }
 async function init(){
-  const response=await fetch('scenes.json?v=3');
+  const response=await fetch('scenes.json?v=4');
   if(!response.ok)throw Error('读取场景列表失败');
   catalog=await response.json();
   catalog.forEach((s,i)=>{

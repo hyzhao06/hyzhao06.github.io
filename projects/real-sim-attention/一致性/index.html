@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>一致性</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=3">
+<link rel="stylesheet" href="../style.css?v=4">
 </head>
 <body>
 <header class="top"><div>
@@ -43,8 +43,10 @@
       <thead>
         <tr><th><button data-sort="n">编号</button></th><th>实拍 / 仿真</th><th>目标 A</th><th>目标 B</th>
           <th><button data-sort="0">Real–Sim</button></th><th><button data-sort="1">Real–Mask</button></th>
-          <th><button data-sort="2">Sim–Mask</button></th><th><button data-sort="3">换词差图</button></th></tr>
-        <tr id="aggregate"><th colspan="4" id="aggregateLabel"></th><td></td><td></td><td></td><td></td></tr>
+          <th><button data-sort="2">Sim–Mask</button></th><th><button data-sort="3" title="Real 与 Sim 差图">ΔR–ΔS</button></th>
+          <th><button data-sort="4" title="Real 与 Mask 差图">ΔR–ΔM</button></th>
+          <th><button data-sort="5" title="Sim 与 Mask 差图">ΔS–ΔM</button></th></tr>
+        <tr id="aggregate"><th colspan="4" id="aggregateLabel"></th><td></td><td></td><td></td><td></td><td></td><td></td></tr>
       </thead>
       <tbody id="list"></tbody>
     </table>
@@ -56,25 +58,22 @@
       <div id="railList"></div>
     </aside>
     <div id="work">
-    <div class="split heading">
-      <div class="row"><button id="collapse" class="plain" aria-label="收起场景栏" aria-controls="rail" aria-expanded="true">
-        <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="15" rx="2"/><path d="M7 3v14"/></svg>
-      </button><button id="back" class="plain">← 场景列表</button><h1 id="scene"></h1><span class="mono" id="code"></span></div>
-      <div class="row controls"><button id="prev" aria-label="上一景">←</button><span id="position" class="mono"></span><button id="next" aria-label="下一景">→</button></div>
-    </div>
     <div id="status" role="status">正在加载场景…</div>
     <div id="content" hidden>
       <div class="split toolbar">
         <div class="row">
+          <button id="collapse" class="plain" aria-label="收起场景栏" aria-controls="rail" aria-expanded="true">
+        <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="15" rx="2"/><path d="M7 3v14"/></svg>
+      </button><button id="back" class="plain" title="返回总览" aria-label="返回总览"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="1"/><path d="M2 8h16M2 12.5h16M8 3v14"/></svg></button>
           <select id="layer" aria-label="解码层"><option value="-1">48 头平均</option></select>
           <select id="head" aria-label="查询头" hidden><option value="-1">层内平均</option></select>
           <button id="toMean" class="plain" hidden>全部平均</button>
         </div>
         <div class="row">
           <label><input id="overlay" type="checkbox"> 叠加</label>
-          <button id="masks">掩码</button>
           <button id="values">逐格数值</button>
           <button id="export">导出 CSV</button>
+          <div class="row controls"><button id="prev" aria-label="上一景">←</button><button id="next" aria-label="下一景">→</button></div>
         </div>
       </div>
       <div id="matrix" aria-label="实拍与仿真对照"></div>
@@ -82,30 +81,14 @@
         <span>图内权重 <span class="mono">0</span><i id="weightRamp"></i><span id="maxP" class="mono"></span></span>
         <span>差图 <span class="mono" id="neg"></span><i id="diffRamp"></i><span id="pos" class="mono"></span></span>
       </div>
-      <div id="readout" class="mono"></div>
-      <section class="measurements" aria-label="余弦相似度">
-        <div class="split">
-          <h2>余弦相似度</h2>
-          <div class="segments" id="targets">
-            <button data-target="mean" aria-pressed="true">均值</button><button data-target="0" aria-pressed="false">目标 A</button><button data-target="1" aria-pressed="false">目标 B</button>
-          </div>
+      <section class="measurements" aria-label="掩码与余弦相似度">
+        <div class="maskBlock"><div class="domain">Mask</div>
+          <button class="tile" id="masks" aria-label="查看两个目标的掩码" title="Mask A − B"></button>
         </div>
         <div id="comparisons"></div>
       </section>
-      <section id="allHeads">
-        <div class="split">
-          <h2>注意力头</h2>
-          <div class="row">
-            <button id="scoreSwitch" aria-pressed="false">逐头分数</button>
-            <button id="zoom" aria-pressed="false">放大</button>
-            <select id="gallery" aria-label="逐头显示内容">
-              <option value="2">差图 A − B</option><option value="0">目标 A</option><option value="1">目标 B</option>
-            </select>
-          </div>
-        </div>
-        <div id="gridLabel" class="split"><span>实拍 / 仿真</span><span>余弦相似度</span></div>
+      <section id="allHeads" aria-label="各层注意力头">
         <div id="galleryGrid"></div>
-        <div id="scoreTable" hidden></div>
       </section>
     </div>
     </div>
@@ -117,6 +100,6 @@
   <div id="detailBody"></div>
 </dialog>
 <script src="../../../assets/site.js"></script>
-<script src="viewer.js?v=3" type="module"></script>
+<script src="viewer.js?v=4" type="module"></script>
 </body>
 </html>
