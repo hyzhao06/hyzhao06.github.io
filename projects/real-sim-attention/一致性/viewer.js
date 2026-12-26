@@ -25,7 +25,6 @@ const list=$('list'), matrix=$('matrix'), dialog=$('detail'), detail=$('detailBo
 const domains=['实拍','仿真'];
 const formula=['实拍–仿真','实拍–掩码','仿真–掩码'];
 let displayMap=0;
-const mapping = ['实拍','实拍','仿真','仿真'];
 const hc = i=>'L'+blocks[Math.floor(i/8)]+' · H'+(i%8);
 const modeName = ()=>layer<0?'48 头平均':head<0?'L'+blocks[layer]+' 层内平均':hc(layer*8+head);
 const fields=['query','batch','sub','cam','object','min','max','rangeMetric','sort'];
@@ -63,8 +62,6 @@ function updateURL(){
 }
 function markSelected(){
   const idx=matches.indexOf(current);
-  $('prev').disabled=idx<=0;
-  $('next').disabled=idx<0||idx>=matches.length-1;
   const bar=$('railList');
   if(bar._matches!==matches){
     const frag=document.createDocumentFragment();
@@ -174,8 +171,6 @@ function cycle(offset){
   const s=matches[matches.indexOf(current)+offset];
   if(s)choose(s,true);
 }
-$('prev').onclick=()=>cycle(-1);
-$('next').onclick=()=>cycle(1);
 $('back').onclick=()=>{
   const focus=current?.id;
   if(history.state?.fromList){history.back();return}
@@ -211,7 +206,6 @@ function metrics(p,masks){
 function unpack(bytes,images,s){
   if(bytes.byteLength!==77568)throw Error('数据文件不完整');
   const raw=Float64Array.from(new Uint16Array(bytes,0,36864),half);
-  const masses=new Float32Array(bytes,73728,192);
   const masks=s.regions.map(cells=>{
     const coverage=new Float64Array(192);
     for(const [i,count] of cells)coverage[i]=count/1600;
@@ -222,20 +216,17 @@ function unpack(bytes,images,s){
   for(let i=0;i<55;i++){
     const first=i<48?i:i===48?0:8*(i-49);
     const num=i<48?1:i===48?48:8;
-    const p=[],cached=[],u=[],mass=[];
+    const p=[];
     for(let j=0;j<4;j++){
-      let norm=new Float64Array(192),weights=new Float64Array(192),m=0;
+      const norm=new Float64Array(192);
       for(let k=first;k<first+num;k++){
         const ix=j*48+k,vals=raw.subarray(ix*192,(ix+1)*192);
         const sum=vals.reduce((a,b)=>a+b,0);
         for(let a=0;a<192;a++){
           norm[a]+=vals[a]/sum/num;
-          weights[a]+=vals[a]*masses[ix]/num;
         }
-        m+=masses[ix]/num;
       }
-      p.push(norm);u.push(weights);mass.push(m);
-      cached.push(num===1?raw.subarray((j*48+i)*192,(j*48+i+1)*192):norm);
+      p.push(norm);
     }
     const z=metrics(p,masks);
     if(z.scores.some((q,j)=>q==null||Math.abs(q-s.scores[i][j])>1e-8))
@@ -243,7 +234,7 @@ function unpack(bytes,images,s){
     const expected=s.scores[i];
     if(z.pairs.flat().some((v,k)=>Math.abs(v-expected[k+3])>1e-8))throw Error('目标数据不符');
     z.scores=expected.slice(0,3);
-    parts.push({...z,p,cached,u,mass});
+    parts.push({...z,p});
   }
   return {parts,images,masks};
 }
@@ -280,7 +271,7 @@ async function choose(s,top=false){
   }
 }
 
-const scale=[[13,32,55],[27,67,101],[28,118,141],[54,168,158],[149,209,155],[254,225,114]];
+const scale=[[255,255,255],[205,229,249],[157,203,238],[110,177,225],[66,144,205],[38,111,184],[19,81,151],[11,58,121],[5,32,80]];
 function palette(colors){
   return Array.from({length:513},(_,i)=>{
     const u=(colors.length-1)*i/512,lo=Math.min(colors.length-2,Math.floor(u));
@@ -288,6 +279,8 @@ function palette(colors){
   });
 }
 const regular=palette(scale);
+// Reserve pure white for zero, including when a small positive weight rounds down.
+const heatIndex=v=>v<=0?0:Math.max(1,Math.round(512*Math.min(v,1)));
 function gradient(colors){return 'linear-gradient(to right,'+colors.map(c=>'rgb('+c.join(',')+')').join(',')+')'}
 $('weightRamp').style.background=gradient(scale);
 function canvasMap(values,limit,overlay=false){
@@ -297,7 +290,7 @@ function canvasMap(values,limit,overlay=false){
   const img=ctx.createImageData(16,12);
   for(let i=0;i<192;i++){
     const v=Math.max(0,Math.min(1,values[i]/limit));
-    const c=regular[Math.round(512*v)];
+    const c=regular[heatIndex(v)];
     img.data.set(c,4*i);
     img.data[i*4+3]=overlay?Math.round(215*Math.pow(Math.abs(v),.48)):255;
   }
@@ -401,11 +394,6 @@ function pickButton(i,label,cls){
   b.onclick=()=>pick(i,true);
   return b;
 }
-function makeTable(headers){
-  const t=elem('table','dataTable'),h=t.createTHead().insertRow();
-  headers.forEach(x=>h.append(elem('th','',x)));
-  t.createTBody();return t;
-}
 function gallery(){
   if(!data)return;
   const metric=displayMap;
@@ -457,54 +445,6 @@ function openImage(d,k){
   }
   read.remove();
 }
-function openValues(){
-  showDetails('逐格数值',true);
-  const bar=elem('div','row'), src=elem('select'), choice=elem('select'), kind=elem('select');
-  src.setAttribute('aria-label','选择层和头');choice.setAttribute('aria-label','图像与指令');kind.setAttribute('aria-label','权重类型');
-  options(src,[[48,'48 头平均'],...blocks.flatMap((b,i)=>[[49+i,'L'+b+' · 层内平均'],...Array.from({length:8},(_,h)=>[i*8+h,hc(i*8+h)])])]);
-  src.value=panelIndex();
-  options(choice,mapping.map((z,i)=>[i,z+' · '+pairNames(current)[i%2]]));
-  options(kind,[['cached','图内权重 P'],['u','全行权重 U（近似）'],['mask','掩码覆盖率']]);
-  const info=elem('div','valueInfo'), box=elem('div','scroll');
-  bar.append(src,choice,kind);detail.append(bar,info,box);
-  function update(){
-    const obj=data.parts[Number(src.value)],q=Number(choice.value),v=kind.value==='mask'?data.masks[q%2]:obj[kind.value][q];
-    const m=obj.mass[q];
-    info.textContent=kind.value==='mask'?'掩码覆盖率 · '+current.words[q%2]:'图像总权重 m = '+m.toPrecision(8);
-    const t=makeTable(['',...Array.from({length:16},(_,j)=>j)]);
-    const max=Math.max(...v);
-    for(let y=0;y<12;y++){
-      const row=t.tBodies[0].insertRow();row.append(elem('th','',y));
-      for(let x=0;x<16;x++){
-        const ix=y*16+x, cell=row.insertCell();
-        cell.textContent=v[ix].toFixed(6);
-        cell.title='格 '+ix+'　'+v[ix].toPrecision(9);
-        cell.setAttribute('aria-label',cell.title);
-        cell.style.background='color-mix(in srgb, var(--strong) '+(30*Math.sqrt(v[ix]/max))+'%, transparent)';
-        cell.onclick=()=>{info.textContent='格 '+ix+' = '+v[ix].toPrecision(10)+(kind.value==='mask'?'':'　　m = '+m.toPrecision(8))};
-      }
-    }
-    box.replaceChildren(t);
-  }
-  src.onchange=choice.onchange=kind.onchange=update;
-  update();
-}
-$('values').onclick=openValues;
-$('export').onclick=()=>{
-  if(!data)return;
-  const rows=['scene,layer,head,view,object,mass,target_real_sim,target_real_mask,target_sim_mask,real_sim,real_mask,sim_mask,cell,row,col,p,u_approx,mask'];
-  for(let i=0;i<55;i++){
-    const obj=data.parts[i];
-    const layerLabel=i===48?'all':i>=49?blocks[i-49]:blocks[Math.floor(i/8)];
-    for(let q=0;q<4;q++){
-      const base=[current.id,layerLabel,i<48?i%8:'mean',q<2?'real':'sim',current.words[q%2],obj.mass[q],...obj.pairs.map(a=>a[q%2]),...obj.scores].join(',');
-      for(let j=0;j<192;j++)rows.push([base,j,Math.floor(j/16),j%16,obj.cached[q][j],obj.u[q][j],data.masks[q%2][j]].join(','));
-    }
-  }
-  const file=URL.createObjectURL(new Blob([rows.join('\r\n')],{type:'text/csv;charset=utf-8;'}));
-  const a=elem('a');a.href=file;a.download=current.id+'.csv';a.click();
-  setTimeout(()=>URL.revokeObjectURL(file),15000);
-};
 function showMeasurements(ix){
   const values=current.scores[ix],names=pairNames(current);
   const table=elem('table','similarity'),header=table.createTHead().insertRow();

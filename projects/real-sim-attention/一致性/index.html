@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>一致性</title>
 <script>document.documentElement.dataset.theme=localStorage.getItem('personal-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
-<link rel="stylesheet" href="../style.css?v=6">
+<link rel="stylesheet" href="../style.css?v=7">
 </head>
 <body>
 <header class="top"><div>
@@ -69,9 +69,6 @@
         </div>
         <div class="row">
           <label><input id="overlay" type="checkbox"> 叠加</label>
-          <button id="values">逐格数值</button>
-          <button id="export">导出 CSV</button>
-          <div class="row controls"><button id="prev" aria-label="上一景">←</button><button id="next" aria-label="下一景">→</button></div>
         </div>
       </div>
       <div id="matrix" aria-label="实拍与仿真对照"></div>
@@ -96,6 +93,6 @@
   <div id="detailBody"></div>
 </dialog>
 <script src="../../../assets/site.js"></script>
-<script src="viewer.js?v=6" type="module"></script>
+<script src="viewer.js?v=7" type="module"></script>
 </body>
 </html>
